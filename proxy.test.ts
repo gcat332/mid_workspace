@@ -5,8 +5,14 @@ import type { AddressInfo } from "node:net"
 import { signToken, verifyToken } from "@/lib/auth/jwt"
 
 let cidrs: string[] = []
+const userUpdate = vi.hoisted(() => vi.fn(async () => ({})))
+const auditCreate = vi.hoisted(() => vi.fn(async () => ({})))
 vi.mock("@/lib/db/client", () => ({
-  prisma: { ipAllowlist: { findMany: vi.fn(async () => cidrs.map((cidr) => ({ cidr }))) } },
+  prisma: {
+    ipAllowlist: { findMany: vi.fn(async () => cidrs.map((cidr) => ({ cidr }))) },
+    user: { update: userUpdate },
+    auditLog: { create: auditCreate },
+  },
 }))
 const auditDenied = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock("@/lib/auth/denial-audit", () => ({ auditDenied }))
@@ -48,15 +54,16 @@ const req = (path: string, init: { headers?: Record<string, string>; method?: st
   } as ConstructorParameters<typeof NextRequest>[1])
 
 const nowS = () => Math.floor(Date.now() / 1000)
-const token = (ahAgo = 0) => signToken({ userId: "u1", email: "a@x.com", role: "admin", ahAt: nowS() - ahAgo })
+const token = (ahAgo = 0, role: "admin" | "member" = "admin") =>
+  signToken({ userId: "u1", email: "a@x.com", role, ahAt: nowS() - ahAgo })
 const withCookie = async (name: string, headers: Record<string, string> = {}) => ({
   ...headers,
   cookie: `${name}=${await token()}`,
 })
 // A MidHub session last confirmed by AgentHub `ahAgo` seconds ago, plus the browser's AgentHub cookie.
-const stale = async (ahAgo: number, headers: Record<string, string> = {}) => ({
+const stale = async (ahAgo: number, headers: Record<string, string> = {}, role: "admin" | "member" = "admin") => ({
   ...headers,
-  cookie: `midhub_session=${await token(ahAgo)}; session=ah-cookie`,
+  cookie: `midhub_session=${await token(ahAgo, role)}; session=ah-cookie`,
 })
 const setCookie = (res: Response) => res.headers.get("set-cookie") ?? ""
 const newSession = (res: Response) => /midhub_session=([^;]*)/.exec(setCookie(res))?.[1]
@@ -76,6 +83,8 @@ beforeEach(() => {
   ahCalls = 0
   ahCookies = []
   auditDenied.mockClear()
+  userUpdate.mockClear()
+  auditCreate.mockClear()
 })
 
 describe("IP allowlist", () => {
@@ -277,6 +286,34 @@ describe("AgentHub re-verification (ahAt older than 300 s)", () => {
     expect(res.status).toBe(401)
     expect(await res.json()).toMatchObject({ code: "unauthenticated" })
     expect(setCookie(res)).toMatch(/midhub_session=;.*Max-Age=0/)
+  })
+
+  it("admin demoted to AgentHub user: MidHub role synced to member, session re-issued as member, role change audited", async () => {
+    ah = { status: 200, body: '{"email":"a@x.com","role":"user"}' }
+    const res = await proxy(req("/api/mids", { headers: await stale(301) }))
+    expect(res.status).toBe(200)
+    expect(userUpdate).toHaveBeenCalledTimes(1)
+    expect(userUpdate).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "member" } })
+    expect((await verifyToken(newSession(res)!))!.role).toBe("member")
+    expect(auditCreate).toHaveBeenCalledTimes(1)
+    const data = (auditCreate.mock.calls[0] as unknown as [{ data: { action: string; detail: string } }])[0].data
+    expect(data.action).toBe("auth.role_changed")
+    expect(JSON.parse(data.detail)).toEqual({ from: "admin", to: "member" })
+  })
+
+  it("member promoted to AgentHub admin: MidHub role synced to admin and the session re-issued as admin", async () => {
+    const res = await proxy(req("/api/mids", { headers: await stale(301, {}, "member") }))
+    expect(res.status).toBe(200)
+    expect(userUpdate).toHaveBeenCalledTimes(1)
+    expect(userUpdate).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "admin" } })
+    expect((await verifyToken(newSession(res)!))!.role).toBe("admin")
+  })
+
+  it("unchanged role: no sync and no role-change audit", async () => {
+    const res = await proxy(req("/api/mids", { headers: await stale(301) }))
+    expect(res.status).toBe(200)
+    expect(userUpdate).not.toHaveBeenCalled()
+    expect(auditCreate).not.toHaveBeenCalled()
   })
 
   it("signed out of AgentHub -> reason=signed_out", async () => {

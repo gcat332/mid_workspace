@@ -4,7 +4,8 @@ import { decodeJwt } from "jose"
 // (issuer, no `purpose` claim, real userId/email/role, ahAt), not merely confirm a token parses.
 import { signToken, verifyToken, SESSION_COOKIE, type SessionPayload } from "@/lib/auth/jwt"
 import { sessionCookieOptions } from "@/lib/auth/cookie"
-import { AGENTHUB_SESSION_COOKIE, REVERIFY_SECONDS, lookupAgentHubUser } from "@/lib/auth/agenthub"
+import { AGENTHUB_SESSION_COOKIE, REVERIFY_SECONDS, lookupAgentHubUser, syncRole } from "@/lib/auth/agenthub"
+import { recordAudit } from "@/lib/audit"
 import { auditDenied } from "@/lib/auth/denial-audit"
 import { blockedClientIp, ipBlockedResponse } from "@/lib/net/ip-gate"
 import { clientIpFrom } from "@/lib/net/ip-allowlist"
@@ -15,7 +16,7 @@ const ACCESS_PAGE = "/login"
 const SIGN_IN_ROUTE = "/api/auth/agenthub"
 
 // This gate checks the JWT and, every REVERIFY_SECONDS, asks AgentHub whether the user is still an AgentHub
-// admin. Revocation inside MidHub (lock, deleted user) is enforced by getSessionUser()/require*() in
+// user or admin and which, keeping the MidHub role in step (admin <-> member). Revocation inside MidHub (lock, deleted user) is enforced by getSessionUser()/require*() in
 // lib/auth/helpers.ts, which every API route and page goes through. authAt is carried over so sliding never
 // extends a revoked session's validity.
 
@@ -165,8 +166,13 @@ export async function proxy(req: NextRequest) {
     }
     // AgentHub is now signed in as someone else: this session is not theirs. Pages sign in afresh.
     if (lookup.email !== payload.email.toLowerCase()) return isApi ? unauthenticated() : toSignIn(req)
+    // The role follows AgentHub: persist it (so DB-backed checks agree) and re-mint the session with it.
+    if (lookup.role !== payload.role) {
+      await syncRole(payload.userId, lookup.role)
+      await recordAudit({ ...payload, role: lookup.role }, "auth.role_changed", undefined, { from: payload.role, to: lookup.role })
+    }
     const res = NextResponse.next()
-    await setSession(res, { ...payload, ahAt: now }, background ? decodeJwt(token!).exp : undefined)
+    await setSession(res, { ...payload, role: lookup.role, ahAt: now }, background ? decodeJwt(token!).exp : undefined)
     return res
   }
 
