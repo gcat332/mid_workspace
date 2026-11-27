@@ -69,7 +69,8 @@ export function OverviewTab({ mid, jobShown = false, busyReason = null, onChange
         {mid.job && (
           <Row label="Last Job">
             {jobKindLabel(mid.job.kind)} · {jobStatusLabel(mid.job.status)} · {formatJobTime(mid.job.createdAt)}{" "}
-            {(mid.job.kind === "install" || mid.job.kind === "clone") && !jobShown && (
+            {/* The progress view opens in the create wizard, which the dashboard opens for admins only. */}
+            {isAdmin && (mid.job.kind === "install" || mid.job.kind === "clone") && !jobShown && (
             <Link replace scroll={false} href={`${pathname}?mid=${encodeURIComponent(mid.name)}&job=${encodeURIComponent(mid.job.id)}`}
               className="whitespace-nowrap text-blue-600 hover:underline dark:text-blue-400">View Progress</Link>)}
           </Row>

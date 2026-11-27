@@ -50,4 +50,16 @@ describe("OverviewTab", () => {
     render(<OverviewTab mid={mid} isAdmin />)
     expect((screen.getByRole("switch", { name: "AgentHub Access" }) as HTMLButtonElement).disabled).toBe(false)
   })
+
+  // The progress view opens inside the create wizard, which the dashboard never opens for a member.
+  const withInstallJob: MidView = { ...mid, job: { id: "j1", kind: "install", stage: "done", status: "succeeded", createdAt: new Date().toISOString() } }
+  it("links admins to an install job's progress", () => {
+    render(<OverviewTab mid={withInstallJob} isAdmin />)
+    expect(screen.getByRole("link", { name: "View Progress" }).getAttribute("href")).toContain("job=j1")
+  })
+
+  it("shows members the install job without a View Progress link", () => {
+    render(<OverviewTab mid={withInstallJob} isAdmin={false} />)
+    expect(screen.queryByRole("link", { name: "View Progress" })).toBeNull()
+  })
 })
