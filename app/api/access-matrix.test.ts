@@ -1,32 +1,26 @@
 import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
+import { FORBIDDEN_MESSAGE } from "@/lib/auth/helpers"
 
-// Members must be refused (403) on every admin route, and every route method must be classified here so a new
+// Members must be refused (403) on every admin route and let through on every member route, and every route method must be classified here so a new
 // route cannot ship without someone deciding who may call it. Mirrors the "Access table" in
 // docs/superpowers/specs/2026-11-27-midhub-member-access-design.md.
 // Excluded: app/api/agent/ (server-to-server auth of its own) and app/api/auth/ (sign-in, sign-out, me).
 
 const MEMBER = { userId: "m1", email: "m@x.com", role: "member" as const, ahAt: 0 }
 
+// The real assertAdmin / requireAdmin logic (and FORBIDDEN_MESSAGE); only the session lookup is faked.
 vi.mock("@/lib/auth/helpers", async () => {
-  const forbidden = () =>
-    new Response(JSON.stringify({ code: "forbidden", message: "forbidden" }), { status: 403, headers: { "content-type": "application/json" } })
-  const assertAdmin = (user: { role: string }) => {
-    if (user.role !== "admin") throw forbidden()
-  }
+  const actual = await vi.importActual<typeof import("@/lib/auth/helpers")>("@/lib/auth/helpers")
   return {
+    ...actual,
     requireUser: async () => MEMBER,
     requireAdmin: async () => {
-      assertAdmin(MEMBER)
+      actual.assertAdmin(MEMBER)
       return MEMBER
     },
-    assertAdmin,
     userFromToken: async () => MEMBER,
-    responseOrRethrow: (e: unknown) => {
-      if (e instanceof Response) return e
-      throw e
-    },
     getSessionUser: async () => MEMBER,
   }
 })
@@ -123,19 +117,45 @@ describe("API access matrix", () => {
     }).toEqual({ unclassified: [], stale: [] })
   })
 
-  it("members get 403 on admin routes", async () => {
+  const call = async (handler: Handler, method: string): Promise<Response> =>
+    handler(
+      new Request("http://x/", { method, body: method === "GET" || method === "HEAD" ? undefined : "{}" }),
+      { params: Promise.resolve({ name: "m1", id: "x" }) },
+    )
+
+  it("members get 403 on admin routes, with the guard's own message", async () => {
     const found = await collect()
     const adminKeys = Object.keys(ACCESS).filter((k) => ACCESS[k] === "admin")
     expect(adminKeys.length).toBeGreaterThan(0)
     const failures: string[] = []
     for (const key of adminKeys) {
-      const method = key.split(" ")[1]
-      const res = await found.get(key)!(
-        new Request("http://x/", { method, body: method === "GET" || method === "HEAD" ? undefined : "{}" }),
-        { params: Promise.resolve({ name: "m1", id: "x" }) },
-      )
-      const code = res.status === 403 ? ((await res.json()) as { code?: string }).code : undefined
-      if (res.status !== 403 || code !== "forbidden") failures.push(`${key} -> ${res.status}`)
+      const res = await call(found.get(key)!, key.split(" ")[1])
+      const body = res.status === 403 ? ((await res.json()) as { code?: string; message?: string }) : {}
+      if (res.status !== 403 || body.code !== "forbidden" || body.message !== FORBIDDEN_MESSAGE) failures.push(`${key} -> ${res.status}`)
+    }
+    expect(failures).toEqual([])
+  })
+
+  // The db / helper mocks throw, so a member route answers 500 (or a 4xx from input checks) once past its guard:
+  // anything but 403 proves the guard let the member through.
+  it("members are not refused on member routes", async () => {
+    const found = await collect()
+    const memberKeys = Object.keys(ACCESS).filter((k) => ACCESS[k] === "member")
+    expect(memberKeys.length).toBeGreaterThan(0)
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {})
+    const failures: string[] = []
+    try {
+      for (const key of memberKeys) {
+        let status: number | string
+        try {
+          status = (await call(found.get(key)!, key.split(" ")[1])).status
+        } catch (e) {
+          status = e instanceof Response ? e.status : "threw"
+        }
+        if (status === 403) failures.push(`${key} -> 403`)
+      }
+    } finally {
+      quiet.mockRestore()
     }
     expect(failures).toEqual([])
   })
