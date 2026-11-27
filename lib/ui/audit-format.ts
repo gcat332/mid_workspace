@@ -22,6 +22,8 @@ const ACTION_LABELS: Record<string, string> = {
   "file.mkdir": "New Folder",
   "auth.login": "Sign In (AgentHub)",
   "auth.denied": "Access Denied",
+  // Written by the proxy's re-verify when AgentHub's role no longer matches the stored one (detail: from, to).
+  "auth.role_changed": "Role Changed",
   // Written by the Agent API when its actor (an AgentHub admin) had no MidHub row yet (lib/agent/auth.ts).
   "user.created": "Create User (AgentHub Admin)",
   // user.create / user.delete / idp.update: no longer written (local login removed); kept for old rows.
@@ -118,7 +120,10 @@ function valueText(key: string, v: unknown): string {
 /** Key labels that depend on the action (a move's `to` is where it went, not a new name). */
 const ACTION_KEY_LABELS: Record<string, Record<string, string>> = {
   "file.move": { to: "Moved To" },
+  "auth.role_changed": { from: "From Role", to: "To Role" },
 }
+/** Keys whose values are MidHub roles in a given action (shown like `role`: Administrator / Member). */
+const ACTION_ROLE_KEYS: Record<string, string[]> = { "auth.role_changed": ["from", "to"] }
 
 /** Readable `[label, value]` pairs of an audit detail; null when the detail is not a JSON object. */
 export function detailPairs(detail: string, action?: string): [string, string][] | null {
@@ -129,7 +134,8 @@ export function detailPairs(detail: string, action?: string): [string, string][]
   const rank = (k: string) => (k === "via" ? 0 : k === "taskId" ? 1 : 2)
   const entries = Object.entries(j).sort(([a], [b]) => rank(a) - rank(b))
   const own = (action && ACTION_KEY_LABELS[action]) || {}
-  return entries.map(([k, v]) => [own[k] ?? KEY_LABELS[k] ?? k, valueText(k, v)])
+  const roleKeys = (action && ACTION_ROLE_KEYS[action]) || []
+  return entries.map(([k, v]) => [own[k] ?? KEY_LABELS[k] ?? k, valueText(roleKeys.includes(k) ? "role" : k, v)])
 }
 
 /** Compact one-line JSON; falls back to the raw text when detail is not valid JSON. */

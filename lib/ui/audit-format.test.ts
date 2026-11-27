@@ -63,3 +63,11 @@ it("labels the destination of a move as Moved To, not Renamed To", () => {
   expect(detailPairs(d, "file.move")).toEqual([["Path", "work/a.txt"], ["Moved To", "work/archive/a.txt"]])
   expect(detailPairs(JSON.stringify({ path: "work/a.txt", to: "work/b.txt" }), "file.rename")).toEqual([["Path", "work/a.txt"], ["Renamed To", "work/b.txt"]])
 })
+
+it("labels a role change (re-verify) as From Role / To Role, and the role on a sign-in", () => {
+  expect(actionLabel("auth.role_changed")).toBe("Role Changed")
+  expect(detailPairs(JSON.stringify({ from: "admin", to: "member" }), "auth.role_changed")).toEqual([
+    ["From Role", "Administrator"], ["To Role", "Member"],
+  ])
+  expect(detailPairs(JSON.stringify({ via: "agenthub", role: "member" }), "auth.login")).toEqual([["Via", "agenthub"], ["Role", "Member"]])
+})
