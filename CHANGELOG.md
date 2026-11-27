@@ -28,7 +28,7 @@ Friendly titles for each major/minor line, shown next to the version on the
 **AgentHub users can sign in as members.**
 
 - Members can see the MID list, start, stop and restart a MID, read logs, use the Files tab and view the config (passwords stay masked, read-only)
-- Create, import and uninstall MID, saving config, backups and rollback, Repair Permissions, AgentHub Access, Instances and the Admin pages stay admin-only, and members no longer see those controls
+- Create, import and uninstall MID, saving config, backups and rollback, Repair Permissions, AgentHub Access, Instances and the Admin pages stay admin-only, and those controls are hidden or disabled for members
 - An AgentHub role change applies at the next re-verify, within 5 minutes
 
 ## v0.4.2 — `[feature]`

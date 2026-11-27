@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/client"
 import { handleRouteError } from "@/lib/http/route"
 import { USER_SELECT } from "@/lib/auth/user-admin"
 
-// Users are created on their first sign-in through AgentHub (admins only); there is no create here.
+// Users are created on their first sign-in through AgentHub (its admins and users); there is no create here.
 export async function GET() {
   try {
     await requireAdmin()

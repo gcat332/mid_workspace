@@ -16,9 +16,10 @@ const ACCESS_PAGE = "/login"
 const SIGN_IN_ROUTE = "/api/auth/agenthub"
 
 // This gate checks the JWT and, every REVERIFY_SECONDS, asks AgentHub whether the user is still an AgentHub
-// user or admin and which, keeping the MidHub role in step (admin <-> member). Revocation inside MidHub (lock, deleted user) is enforced by getSessionUser()/require*() in
-// lib/auth/helpers.ts, which every API route and page goes through. authAt is carried over so sliding never
-// extends a revoked session's validity.
+// admin or user, and which: the stored MidHub role and the session follow it (admin -> admin, user -> member).
+// Revocation inside MidHub (lock, deleted user) is enforced by getSessionUser()/require*() in lib/auth/helpers.ts,
+// which every API route and page goes through. authAt is carried over so sliding never extends a revoked
+// session's validity.
 
 // Re-mint the session cookie so its 4 h idle lifetime slides forward (expiresAt given: keep the old expiry).
 async function setSession(res: NextResponse, payload: SessionPayload, expiresAt?: number): Promise<void> {

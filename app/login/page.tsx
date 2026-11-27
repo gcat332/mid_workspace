@@ -4,7 +4,7 @@ import { BASE_PATH } from "@/lib/ui/api"
 
 export const dynamic = "force-dynamic"
 
-// The access page (no local login: sign-in is through AgentHub, admins only). The proxy never gates or
+// The access page (no local login: sign-in is through AgentHub, for its admins and users). The proxy never gates or
 // re-verifies this path and nothing here redirects into the gate, so it cannot loop. Only a session the DB
 // still accepts is sent on to the app.
 const REASONS: Record<string, { title: string; body: string }> = {

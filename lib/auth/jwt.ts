@@ -11,8 +11,8 @@ export interface SessionPayload {
   /** Login time (epoch seconds). Preserved across sliding refreshes so a refresh cannot launder an old session. */
   authAt?: number
   /**
-   * When AgentHub last confirmed this user is an AgentHub admin (epoch seconds). proxy.ts asks AgentHub again
-   * once it is older than REVERIFY_SECONDS. A token without it (old local login) is invalid.
+   * When AgentHub last confirmed this user and their role (AgentHub admin or user; epoch seconds). proxy.ts asks
+   * AgentHub again once it is older than REVERIFY_SECONDS. A token without it (old local login) is invalid.
    */
   ahAt: number
 }

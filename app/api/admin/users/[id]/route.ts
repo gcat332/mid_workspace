@@ -9,8 +9,8 @@ type Ctx = { params: Promise<{ id: string }> }
 
 /**
  * PATCH {lock: true} | {unlock: true}: the only change an admin can make to a user. A lock denies MidHub even
- * while AgentHub still says admin, and lasts until unlocked. Role, password, create and delete are gone (sign-in
- * is through AgentHub; everyone who signs in is an AgentHub admin).
+ * while AgentHub still admits the user, and lasts until unlocked. Role, password, create and delete are gone
+ * (sign-in is through AgentHub, which also decides the role: AgentHub admin -> admin, user -> member).
  */
 export async function PATCH(req: Request, { params }: Ctx) {
   try {

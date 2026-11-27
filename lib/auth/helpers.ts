@@ -11,8 +11,8 @@ const jsonResponse = (code: string, message: string, status: number): Response =
 
 /**
  * The live user behind a session token, or null. The JWT only proves who signed in; role and standing come
- * from the DB so a delete or lock takes effect immediately rather than when the token expires (AgentHub admin
- * standing is re-checked by proxy.ts). Exposed separately from getSessionUser so long-lived streams can re-check
+ * from the DB so a delete or lock takes effect immediately rather than when the token expires (AgentHub standing
+ * and role are re-checked by proxy.ts, which keeps the stored role in step with AgentHub). Exposed separately from getSessionUser so long-lived streams can re-check
  * the token they started with.
  */
 export async function userFromToken(token: string | undefined): Promise<SessionPayload | null> {
