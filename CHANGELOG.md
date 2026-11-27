@@ -20,6 +20,16 @@ Friendly titles for each major/minor line, shown next to the version on the
 - v0.4.0 — Explorer-style Files
 - v0.4.1 — RAM Limit
 - v0.4.2 — Copy & Paste
+- v0.5 — Shared Access
+- v0.5.0 — Member Role
+
+## v0.5.0 — `[feature]`
+
+**AgentHub users can sign in as members.**
+
+- Members can see the MID list, start, stop and restart a MID, read logs, use the Files tab and view the config (passwords stay masked, read-only)
+- Create, import and uninstall MID, saving config, backups and rollback, Repair Permissions, AgentHub Access, Instances and the Admin pages stay admin-only, and members no longer see those controls
+- An AgentHub role change applies at the next re-verify, within 5 minutes
 
 ## v0.4.2 — `[feature]`
 
