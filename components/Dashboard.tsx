@@ -42,7 +42,8 @@ export function Dashboard({ email, userId, isAdmin }: { email: string; userId: s
   const jobParam = params.get("job")
   // Modal portals into document.body, so a wizard opened by the URL on first load (reload / shared link) waits for hydration.
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false)
-  const creating = hydrated && (params.get("create") === "1" || jobParam !== null)
+  // Members cannot create MIDs (the APIs are admin-only): a ?create=1 / ?job= link never opens the wizard for them.
+  const creating = isAdmin && hydrated && (params.get("create") === "1" || jobParam !== null)
   const forbidden = params.get("notice") === "forbidden"
 
   const [mids, setMids] = useState<MidView[] | null>(null)
@@ -162,14 +163,20 @@ export function Dashboard({ email, userId, isAdmin }: { email: string; userId: s
         ) : mids.length === 0 ? (
           <div className="mx-auto mt-16 max-w-md rounded-xl border border-gray-200 bg-white dark:bg-neutral-800 p-8 text-center">
             <p className="text-lg font-medium text-gray-900">No MID Servers</p>
-            <p className="mt-2 text-sm text-gray-600">ถ้ามี MID ที่ติดตั้งไว้บนเครื่องนี้แล้ว กดปุ่มด้านล่างเพื่อนำเข้ามาจัดการได้เลย</p>
-            <button type="button" onClick={() => setImporting(true)}
-              className="mt-4 btn-primary px-4 py-2 text-sm font-medium">
-              Import MID Server
-            </button>
-            <button type="button" onClick={openWizard} className="mt-3 block w-full text-sm font-medium text-blue-700 underline">
-              New MID Server
-            </button>
+            {isAdmin ? (
+              <>
+                <p className="mt-2 text-sm text-gray-600">ถ้ามี MID ที่ติดตั้งไว้บนเครื่องนี้แล้ว กดปุ่มด้านล่างเพื่อนำเข้ามาจัดการได้เลย</p>
+                <button type="button" onClick={() => setImporting(true)}
+                  className="mt-4 btn-primary px-4 py-2 text-sm font-medium">
+                  Import MID Server
+                </button>
+                <button type="button" onClick={openWizard} className="mt-3 block w-full text-sm font-medium text-blue-700 underline">
+                  New MID Server
+                </button>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-gray-600">ยังไม่มี MID Server — ติดต่อ admin เพื่อสร้าง</p>
+            )}
           </div>
         ) : (
           <div className="grid items-start gap-4 md:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]">

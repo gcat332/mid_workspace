@@ -148,3 +148,34 @@ describe("Dashboard optimistic busy", () => {
     expect(main.className).toContain("md:px-8")
   })
 })
+
+describe("Dashboard for a member (no create / import entry points)", () => {
+  it("the empty state offers Import / New to an admin only; a member gets a note instead", async () => {
+    search = ""
+    mids = []
+    await load(true)
+    expect(screen.getByRole("button", { name: "Import MID Server" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New MID Server" })).toBeTruthy()
+    cleanup()
+    await load(false)
+    expect(screen.getByText("No MID Servers")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Import MID Server" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "New MID Server" })).toBeNull()
+    expect(screen.getByText(/ติดต่อ admin/)).toBeTruthy()
+  })
+
+  it("?create=1 (or a job id) does not open the create wizard for a member", async () => {
+    mids = [mk("installed", null)]
+    search = "mid=demo-x&create=1"
+    await load(false)
+    expect(screen.queryByText("wizard-started")).toBeNull()
+    cleanup()
+    search = "mid=demo-x&create=1&job=j1"
+    await load(false)
+    expect(screen.queryByText("wizard-started")).toBeNull()
+    cleanup()
+    search = "mid=demo-x&create=1"
+    await load(true)
+    expect(screen.getByText("wizard-started")).toBeTruthy()
+  })
+})
