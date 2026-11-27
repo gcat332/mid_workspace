@@ -35,7 +35,8 @@ vi.mock("@/lib/env", () => ({
 const findUnique = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null))
 const upsert = vi.hoisted(() => vi.fn(async (a: { create: { email: string } }) => ({ id: "u9", email: a.create.email, role: "admin" })))
 const update = vi.hoisted(() => vi.fn(async (a: { where: { email: string } }) => ({ id: "u-race", email: a.where.email })))
-vi.mock("@/lib/db/client", () => ({ prisma: { user: { findUnique, upsert, update } } }))
+const updateMany = vi.hoisted(() => vi.fn(async (): Promise<{ count: number }> => ({ count: 0 })))
+vi.mock("@/lib/db/client", () => ({ prisma: { user: { findUnique, upsert, update, updateMany } } }))
 
 import { isValidEmail, lookupAgentHubUser, signInFromAgentHub, syncRole } from "./agenthub"
 import { deps as ownerDeps } from "./listener-owner"
@@ -65,6 +66,7 @@ beforeEach(() => {
   seen = []
   findUnique.mockReset(); findUnique.mockResolvedValue(null)
   upsert.mockClear(); update.mockClear()
+  updateMany.mockReset(); updateMany.mockResolvedValue({ count: 0 })
   envError = null
   serviceUser = SVC
 })
@@ -316,8 +318,24 @@ describe("signInFromAgentHub", () => {
 })
 
 describe("syncRole", () => {
-  it("updates the stored role by user id", async () => {
-    await syncRole("u1", "member")
-    expect(update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "member" } })
+  it("writes the role only where the stored one differs, and returns the role it replaced", async () => {
+    findUnique.mockResolvedValue({ role: "admin" })
+    updateMany.mockResolvedValue({ count: 1 })
+    expect(await syncRole("u1", "member")).toBe("admin")
+    expect(findUnique).toHaveBeenCalledWith({ where: { id: "u1" }, select: { role: true } })
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: "u1", role: { not: "member" } }, data: { role: "member" } })
+  })
+
+  it("the stored role already matches: nothing changed -> null", async () => {
+    findUnique.mockResolvedValue({ role: "member" })
+    updateMany.mockResolvedValue({ count: 0 })
+    expect(await syncRole("u1", "member")).toBeNull()
+  })
+
+  it("the user row is gone: no throw (unlike update's P2025) -> null", async () => {
+    findUnique.mockResolvedValue(null)
+    updateMany.mockResolvedValue({ count: 0 })
+    expect(await syncRole("gone", "member")).toBeNull()
+    expect(update).not.toHaveBeenCalled()
   })
 })

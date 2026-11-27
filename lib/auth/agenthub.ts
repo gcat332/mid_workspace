@@ -128,7 +128,14 @@ export async function signInFromAgentHub(email: string, role: MidHubRole, opts: 
   return { userId: user.id, email: user.email, role, authAt: at, ahAt: at }
 }
 
-/** Writes AgentHub's current role onto an existing MidHub user (used when a re-check finds the role changed). */
-export async function syncRole(userId: string, role: MidHubRole): Promise<void> {
-  await prisma.user.update({ where: { id: userId }, data: { role } })
+/**
+ * Brings the stored role in line with AgentHub's on every re-check. Compared against the DB row, not the session's
+ * role: the DB can run ahead of this session (Agent API calls, a sign-in on another device), and route guards trust
+ * the DB. The write is conditional (updateMany): no write when the role already matches, no throw when the row is
+ * gone, and of concurrent re-checks only one sees a change. Returns the role it replaced, or null if nothing changed.
+ */
+export async function syncRole(userId: string, role: MidHubRole): Promise<string | null> {
+  const before = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } })
+  const { count } = await prisma.user.updateMany({ where: { id: userId, role: { not: role } }, data: { role } })
+  return count > 0 && before ? before.role : null
 }

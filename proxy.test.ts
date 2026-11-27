@@ -5,12 +5,15 @@ import type { AddressInfo } from "node:net"
 import { signToken, verifyToken } from "@/lib/auth/jwt"
 
 let cidrs: string[] = []
-const userUpdate = vi.hoisted(() => vi.fn(async () => ({})))
+// The stored MidHub role of user u1 (null = the row is gone). findUnique/updateMany act on it like Prisma would.
+let dbRole: string | null = "admin"
+const userFindUnique = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null))
+const userUpdateMany = vi.hoisted(() => vi.fn(async (_a: { where: unknown; data: { role: string } }) => ({ count: 0 })))
 const auditCreate = vi.hoisted(() => vi.fn(async () => ({})))
 vi.mock("@/lib/db/client", () => ({
   prisma: {
     ipAllowlist: { findMany: vi.fn(async () => cidrs.map((cidr) => ({ cidr }))) },
-    user: { update: userUpdate },
+    user: { findUnique: userFindUnique, updateMany: userUpdateMany },
     auditLog: { create: auditCreate },
   },
 }))
@@ -83,7 +86,15 @@ beforeEach(() => {
   ahCalls = 0
   ahCookies = []
   auditDenied.mockClear()
-  userUpdate.mockClear()
+  dbRole = "admin"
+  userFindUnique.mockReset()
+  userFindUnique.mockImplementation(async () => (dbRole === null ? null : { role: dbRole }))
+  userUpdateMany.mockReset()
+  userUpdateMany.mockImplementation(async (a) => {
+    if (dbRole === null || dbRole === a.data.role) return { count: 0 }
+    dbRole = a.data.role
+    return { count: 1 }
+  })
   auditCreate.mockClear()
 })
 
@@ -288,32 +299,61 @@ describe("AgentHub re-verification (ahAt older than 300 s)", () => {
     expect(setCookie(res)).toMatch(/midhub_session=;.*Max-Age=0/)
   })
 
+  const auditRows = () =>
+    (auditCreate.mock.calls as unknown as [{ data: { action: string; detail: string } }][]).map(([a]) => a.data)
+
   it("admin demoted to AgentHub user: MidHub role synced to member, session re-issued as member, role change audited", async () => {
     ah = { status: 200, body: '{"email":"a@x.com","role":"user"}' }
     const res = await proxy(req("/api/mids", { headers: await stale(301) }))
     expect(res.status).toBe(200)
-    expect(userUpdate).toHaveBeenCalledTimes(1)
-    expect(userUpdate).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "member" } })
+    expect(userUpdateMany).toHaveBeenCalledTimes(1)
+    expect(userUpdateMany).toHaveBeenCalledWith({ where: { id: "u1", role: { not: "member" } }, data: { role: "member" } })
+    expect(dbRole).toBe("member")
     expect((await verifyToken(newSession(res)!))!.role).toBe("member")
-    expect(auditCreate).toHaveBeenCalledTimes(1)
-    const data = (auditCreate.mock.calls[0] as unknown as [{ data: { action: string; detail: string } }])[0].data
-    expect(data.action).toBe("auth.role_changed")
-    expect(JSON.parse(data.detail)).toEqual({ from: "admin", to: "member" })
+    expect(auditRows()).toHaveLength(1)
+    expect(auditRows()[0].action).toBe("auth.role_changed")
+    expect(JSON.parse(auditRows()[0].detail)).toEqual({ from: "admin", to: "member" })
   })
 
   it("member promoted to AgentHub admin: MidHub role synced to admin and the session re-issued as admin", async () => {
+    dbRole = "member"
     const res = await proxy(req("/api/mids", { headers: await stale(301, {}, "member") }))
     expect(res.status).toBe(200)
-    expect(userUpdate).toHaveBeenCalledTimes(1)
-    expect(userUpdate).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "admin" } })
+    expect(userUpdateMany).toHaveBeenCalledWith({ where: { id: "u1", role: { not: "admin" } }, data: { role: "admin" } })
+    expect(dbRole).toBe("admin")
     expect((await verifyToken(newSession(res)!))!.role).toBe("admin")
+    expect(auditRows().map((d) => JSON.parse(d.detail))).toEqual([{ from: "member", to: "admin" }])
   })
 
-  it("unchanged role: no sync and no role-change audit", async () => {
+  it("the DB ran ahead of the session (JWT member, DB admin via the Agent API or another device), AgentHub says user: the DB is demoted", async () => {
+    ah = { status: 200, body: '{"email":"a@x.com","role":"user"}' }
+    dbRole = "admin"
+    const res = await proxy(req("/api/mids", { headers: await stale(301, {}, "member") }))
+    expect(res.status).toBe(200)
+    expect(dbRole).toBe("member")
+    expect((await verifyToken(newSession(res)!))!.role).toBe("member")
+    expect(auditRows()).toHaveLength(1)
+    expect(auditRows()[0].action).toBe("auth.role_changed")
+    // `from` is the role the DB held (what route guards trusted), not the session's.
+    expect(JSON.parse(auditRows()[0].detail)).toEqual({ from: "admin", to: "member" })
+  })
+
+  it("unchanged role everywhere: the conditional update runs but changes nothing, and nothing is audited", async () => {
     const res = await proxy(req("/api/mids", { headers: await stale(301) }))
     expect(res.status).toBe(200)
-    expect(userUpdate).not.toHaveBeenCalled()
+    expect(userUpdateMany).toHaveBeenCalledTimes(1)
+    expect(dbRole).toBe("admin")
     expect(auditCreate).not.toHaveBeenCalled()
+  })
+
+  it("the user row is gone and the role differs: no 500, no audit; the request goes on (route guards 401 it)", async () => {
+    ah = { status: 200, body: '{"email":"a@x.com","role":"user"}' }
+    dbRole = null
+    const res = await proxy(req("/api/mids", { headers: await stale(301) }))
+    expect(res.status).toBe(200)
+    expect(userUpdateMany).toHaveBeenCalledTimes(1)
+    expect(auditCreate).not.toHaveBeenCalled()
+    expect((await verifyToken(newSession(res)!))!.role).toBe("member")
   })
 
   it("signed out of AgentHub -> reason=signed_out", async () => {

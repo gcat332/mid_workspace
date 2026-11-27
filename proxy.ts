@@ -166,10 +166,12 @@ export async function proxy(req: NextRequest) {
     }
     // AgentHub is now signed in as someone else: this session is not theirs. Pages sign in afresh.
     if (lookup.email !== payload.email.toLowerCase()) return isApi ? unauthenticated() : toSignIn(req)
-    // The role follows AgentHub: persist it (so DB-backed checks agree) and re-mint the session with it.
-    if (lookup.role !== payload.role) {
-      await syncRole(payload.userId, lookup.role)
-      await recordAudit({ ...payload, role: lookup.role }, "auth.role_changed", undefined, { from: payload.role, to: lookup.role })
+    // The role follows AgentHub. Synced against the DB row on every re-check, not only when the session's role
+    // differs: route guards trust the DB, which may have run ahead of this session (Agent API, another device).
+    // Audited only when the stored role actually changed; `from` is the role the DB held.
+    const replaced = await syncRole(payload.userId, lookup.role)
+    if (replaced !== null) {
+      await recordAudit({ ...payload, role: lookup.role }, "auth.role_changed", undefined, { from: replaced, to: lookup.role })
     }
     const res = NextResponse.next()
     await setSession(res, { ...payload, role: lookup.role, ahAt: now }, background ? decodeJwt(token!).exp : undefined)
