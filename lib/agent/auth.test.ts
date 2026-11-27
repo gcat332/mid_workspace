@@ -6,7 +6,7 @@ vi.mock("@/lib/env", () => ({ env: fakeEnv }))
 let dbUser: { id: string; email: string; role: string; lockedAt: Date | null } | null = null
 const findUnique = vi.fn(async (...args: unknown[]) => (void args, dbUser))
 const upsert = vi.fn(async (a: { where: { email: string }; create: { role: string; email: string }; update: Record<string, unknown> }) => {
-  if (dbUser) { dbUser = { ...dbUser, role: "admin" }; return { id: dbUser.id, email: dbUser.email } }
+  if (dbUser) { dbUser = { ...dbUser, role: String(a.update.role) }; return { id: dbUser.id, email: dbUser.email } }
   dbUser = { id: "new1", email: a.create.email, role: a.create.role, lockedAt: null }
   return { id: "new1", email: a.create.email }
 })
@@ -139,7 +139,7 @@ describe("authenticateAgent", () => {
       req({ "x-midhub-agent-secret": "bad" }),
       req({ "x-forwarded-for": "1.2.3.4" }),
       req({ host: "10.4.150.142" }),
-      req({ "x-midhub-actor-role": "user" }), // agent_user (not an AgentHub admin)
+      req({ "x-midhub-actor-role": "viewer" }), // agent_user (neither an AgentHub admin nor user)
       req({ "x-midhub-session-id": null }),
     ]
     const statuses: number[] = []
@@ -152,9 +152,9 @@ describe("authenticateAgent", () => {
     }
     expect(statuses).toEqual([401, 403, 403, 403, 400])
   })
-  const ROLE_MSG = "ต้องเป็น admin ของ AgentHub (บัญชี alice@x.com)"
-  it("missing, user or wrong-case role -> 403 agent_user, nothing written", async () => {
-    for (const role of [null, "user", "Admin", "ADMIN", "member", ""]) {
+  const ROLE_MSG = "บัญชี AgentHub นี้ไม่มีสิทธิ์ใช้ MidHub ต้องเป็น admin หรือ user ของ AgentHub (บัญชี alice@x.com)"
+  it("missing, unknown or wrong-case role -> 403 agent_user, nothing written", async () => {
+    for (const role of [null, "viewer", "Admin", "ADMIN", "User", "member", ""]) {
       const e = await fail(req({ "x-midhub-actor-role": role }))
       expect(e).toMatchObject({ code: "agent_user", status: 403, message: ROLE_MSG })
     }
@@ -216,11 +216,31 @@ describe("authenticateAgent", () => {
     await authenticateAgent(req())
     expect(findUnique).toHaveBeenCalledTimes(2)
   })
+  it("AgentHub user -> ok as a MidHub member; a new account is created as member", async () => {
+    dbUser = null
+    const c = await authenticateAgent(req({ "x-midhub-actor-role": "user" }))
+    expect(c.user).toEqual({ userId: "new1", email: "alice@x.com", role: "member", ahAt: expect.any(Number) })
+    expect(upsert.mock.calls[0][0].create).toMatchObject({ email: "alice@x.com", role: "member" })
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ userId: "new1", role: "member" }), "user.created", undefined, { via: "agenthub", email: "alice@x.com" })
+  })
+  it("AgentHub user with an existing member row -> member, nothing written", async () => {
+    dbUser = { id: "u1", email: "alice@x.com", role: "member", lockedAt: null }
+    const c = await authenticateAgent(req({ "x-midhub-actor-role": "user" }))
+    expect(c.user.role).toBe("member")
+    expect(upsert).not.toHaveBeenCalled()
+  })
+  it("an admin row demoted to user in AgentHub is written back as member", async () => {
+    dbUser = { id: "u1", email: "alice@x.com", role: "admin", lockedAt: null }
+    const c = await authenticateAgent(req({ "x-midhub-actor-role": "user" }))
+    expect(c.user.role).toBe("member")
+    expect(upsert.mock.calls[0][0].update).toEqual({ role: "member" })
+    expect(dbUser?.role).toBe("member")
+  })
   it("wrong secret beats a bad role: 401", async () => {
-    expect(await fail(req({ "x-midhub-agent-secret": "bad", "x-midhub-actor-role": "user" }))).toMatchObject({ code: "agent_auth", status: 401 })
+    expect(await fail(req({ "x-midhub-agent-secret": "bad", "x-midhub-actor-role": "viewer" }))).toMatchObject({ code: "agent_auth", status: 401 })
   })
   it("a bad session id beats the role check: 400", async () => {
-    expect(await fail(req({ "x-midhub-session-id": null, "x-midhub-actor-role": "user" }))).toMatchObject({ code: "agent_auth", status: 400 })
+    expect(await fail(req({ "x-midhub-session-id": null, "x-midhub-actor-role": "viewer" }))).toMatchObject({ code: "agent_auth", status: 400 })
   })
   it("missing/bad session id -> agent_auth", async () => {
     expect(await fail(req({ "x-midhub-session-id": null }))).toMatchObject({ code: "agent_auth" })

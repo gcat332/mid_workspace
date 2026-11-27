@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto"
 import { env } from "@/lib/env"
-import { isValidEmail, signInFromAgentHub } from "@/lib/auth/agenthub"
+import { isValidEmail, midHubRoleOf, signInFromAgentHub } from "@/lib/auth/agenthub"
 import type { SessionPayload } from "@/lib/auth/jwt"
 import { normalizeInstanceUrl } from "@/lib/instances/url"
 import { blockedClientIp, ipBlockedResponse } from "@/lib/net/ip-gate"
@@ -93,7 +93,8 @@ export function parseSessionInstances(raw: string | null): string[] {
 
 /**
  * Authenticates an AgentHub -> MidHub call (spec 5, 5.1). Order: feature off -> 404, secret -> 401,
- * IP allowlist -> 403 ip_blocked, loopback-only -> 403, then the actor: AgentHub must vouch for an admin via X-MidHub-Actor-Role, and the user is upserted as admin (locked -> 403). Checked on every request, never cached.
+ * IP allowlist -> 403 ip_blocked, loopback-only -> 403, then the actor: AgentHub must vouch for an admin or user via X-MidHub-Actor-Role, and the user is upserted with
+ * the matching MidHub role (admin / member; locked -> 403). Checked on every request, never cached.
  * The secret value is never logged or put into any error.
  */
 export async function authenticateAgent(req: Request): Promise<AgentCaller> {
@@ -115,20 +116,23 @@ export async function authenticateAgent(req: Request): Promise<AgentCaller> {
   }
 
   const email = (req.headers.get("x-midhub-actor-email") ?? "").trim().toLowerCase()
-  // AgentHub sends the actor's role read from its own DB on this request (never from the JWT). Only exactly "admin" passes.
-  if (!email || req.headers.get("x-midhub-actor-role") !== "admin") {
-    throw new MidError("agent_user", 403, `ต้องเป็น admin ของ AgentHub (บัญชี ${email.slice(0, 80) || "(ไม่ระบุ)"})`)
+  // AgentHub sends the actor's role read from its own DB on this request (never from the JWT). Exactly "admin"
+  // (-> admin) or "user" (-> member) passes, the same mapping as browser sign-in; anything else is refused.
+  const role = midHubRoleOf(req.headers.get("x-midhub-actor-role"))
+  if (!email || !role) {
+    throw new MidError("agent_user", 403, `บัญชี AgentHub นี้ไม่มีสิทธิ์ใช้ MidHub ต้องเป็น admin หรือ user ของ AgentHub (บัญชี ${email.slice(0, 80) || "(ไม่ระบุ)"})`)
   }
   if (!isValidEmail(email)) {
     throw new MidError("agent_user", 403, "อีเมลผู้ใช้ที่ AgentHub ส่งมา (X-MidHub-Actor-Email) ไม่ถูกต้อง ตรวจการตั้งค่าฝั่ง AgentHub")
   }
   let user: SessionPayload
   try {
-    // Upserts the admin (a first-time actor has never opened MidHub); no session, cookie or auth.login audit row.
-    user = await signInFromAgentHub(email, "admin", {
+    // Upserts the actor with AgentHub's current role (a first-time actor has never opened MidHub); no session,
+    // cookie or auth.login audit row. Writing the role here also keeps a browser session's role in step.
+    user = await signInFromAgentHub(email, role, {
       recordLogin: false,
       // Only a brand-new account is audited (traceability); calls for existing users write nothing.
-      onCreated: (u) => recordAudit({ userId: u.userId, email: u.email, role: "admin", ahAt: Math.floor(Date.now() / 1000) }, "user.created", undefined, { via: "agenthub", email: u.email }),
+      onCreated: (u) => recordAudit({ userId: u.userId, email: u.email, role, ahAt: Math.floor(Date.now() / 1000) }, "user.created", undefined, { via: "agenthub", email: u.email }),
     })
   } catch (e) {
     if (e instanceof MidError && e.code === "account_locked") {
@@ -138,7 +142,7 @@ export async function authenticateAgent(req: Request): Promise<AgentCaller> {
   }
   return {
     // ahAt: AgentHub vouches for the actor on this very request (server-to-server, no MidHub session involved).
-    user: { userId: user.userId, email: user.email, role: "admin", ahAt: user.ahAt },
+    user: { userId: user.userId, email: user.email, role: user.role, ahAt: user.ahAt },
     taskId,
     sessionInstances: parseSessionInstances(req.headers.get("x-midhub-session-instances")),
   }

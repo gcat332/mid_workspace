@@ -20,7 +20,7 @@ big; it is out of scope.
 ## Non-goals
 
 - No request/approve, booking, time windows or per-MID ownership.
-- No change to the Agent API (`/api/agent/*`): its actor must still be an AgentHub admin.
+- ~~No change to the Agent API~~ Amended 2026-11-27 (v0.5.1): the Agent API (`/api/agent/*`) accepts AgentHub `user` actors as members too, with the same role mapping as sign-in.
 - No festival-theme work (parked).
 
 ## Anti-goals

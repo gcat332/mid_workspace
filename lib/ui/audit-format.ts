@@ -95,7 +95,7 @@ const KEY_LABELS: Record<string, string> = {
 const ROLE_TH: Record<string, string> = { admin: "Administrator", member: "Member" }
 const REASON_TH: Record<string, string> = {
   signed_out: "ยังไม่ได้เข้าสู่ระบบ AgentHub",
-  not_admin: "ไม่ใช่ admin ของ AgentHub",
+  not_admin: "role ใน AgentHub ไม่มีสิทธิ์ใช้ MidHub",
   unreachable: "ติดต่อ AgentHub ไม่ได้",
   locked: "บัญชีถูกล็อกใน MidHub",
 }

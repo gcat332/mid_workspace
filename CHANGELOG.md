@@ -22,6 +22,14 @@ Friendly titles for each major/minor line, shown next to the version on the
 - v0.4.2 — Copy & Paste
 - v0.5 — Shared Access
 - v0.5.0 — Member Role
+- v0.5.1 — Agent for Users
+
+## v0.5.1 — `[feature]`
+
+**AgentHub users can use MIDs through the AgentHub agent too.**
+
+- The agent of an AgentHub user (not only an admin) can list MIDs, read logs, manage files and restart a MID, as a member
+- A MID still needs AgentHub Access turned on by an admin before any agent can use it
 
 ## v0.5.0 — `[feature]`
 

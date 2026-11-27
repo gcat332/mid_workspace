@@ -49,7 +49,7 @@ it("labels sign-in via AgentHub, denials and lock/unlock (AgentHub SSO)", () => 
   expect(actionLabel("auth.login")).toBe("Sign In (AgentHub)")
   expect(actionLabel("auth.denied")).toBe("Access Denied")
   expect(detailPairs(JSON.stringify({ via: "agenthub" }))).toEqual([["Via", "agenthub"]])
-  expect(detailPairs(JSON.stringify({ reason: "not_admin" }))).toEqual([["Reason", "ไม่ใช่ admin ของ AgentHub"]])
+  expect(detailPairs(JSON.stringify({ reason: "not_admin" }))).toEqual([["Reason", "role ใน AgentHub ไม่มีสิทธิ์ใช้ MidHub"]])
   expect(detailPairs(JSON.stringify({ targetEmail: "m@x.com", lock: true }))).toEqual([["User", "m@x.com"], ["Lock", "Yes"]])
 })
 

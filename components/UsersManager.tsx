@@ -50,7 +50,7 @@ export function UsersManager({ myId }: { myId: string }) {
     <section>
       <h1 className="mb-2 text-lg font-semibold text-gray-900">Users</h1>
       <p className="mb-4 text-sm text-gray-600">
-        MidHub ใช้ได้เฉพาะ admin ของ AgentHub โดยเข้าสู่ระบบผ่าน AgentHub รายชื่อนี้คือผู้ที่เคยเข้า MidHub แล้ว
+        MidHub ใช้ได้ทั้ง admin (เป็น Admin) และ user (เป็น Member) ของ AgentHub โดยเข้าสู่ระบบผ่าน AgentHub รายชื่อนี้คือผู้ที่เคยเข้า MidHub แล้ว
         จัดการบัญชีและสิทธิ์ได้ที่ AgentHub ส่วนที่นี่ทำได้เพียงล็อกไม่ให้เข้า MidHub
       </p>
       {err && <div className="mb-2"><ErrorNotice error={err} /></div>}
@@ -101,8 +101,8 @@ export function UsersManager({ myId }: { myId: string }) {
           onCancel={() => setPending(null)}
           onConfirm={() => void apply(pending)}>
           {pending.lock
-            ? "ผู้ใช้นี้จะเข้า MidHub ไม่ได้ทันที (แม้ยังเป็น admin ของ AgentHub) จนกว่าจะมี admin มาปลดล็อก"
-            : "ผู้ใช้นี้จะเข้า MidHub ได้อีกครั้ง ถ้ายังเป็น admin ของ AgentHub"}
+            ? "ผู้ใช้นี้จะเข้า MidHub ไม่ได้ทันที (แม้ยังมีบัญชีใน AgentHub) จนกว่าจะมี admin มาปลดล็อก"
+            : "ผู้ใช้นี้จะเข้า MidHub ได้อีกครั้ง ถ้ายังเป็น admin หรือ user ของ AgentHub"}
         </ConfirmDialog>
       )}
     </section>

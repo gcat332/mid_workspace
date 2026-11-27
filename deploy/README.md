@@ -92,13 +92,15 @@ are ignored (remove them when convenient).
 
 ### Who can sign in
 
-Only **AgentHub admins**, through their AgentHub session: MidHub has no login form, passwords, SSO or user
-management of its own. Opening `/midhub` without a MidHub session sends the browser to
+**AgentHub admins** (MidHub role admin) and **AgentHub users** (MidHub role member: MID list, logs, files,
+start/stop/restart, read-only config), through their AgentHub session; any other AgentHub role is refused. MidHub
+has no login form, passwords, SSO or user management of its own. Opening `/midhub` without a MidHub session sends the browser to
 `/midhub/api/auth/agenthub`, which asks AgentHub (`GET $AGENTHUB_URL/api/auth/me` with the browser's AgentHub
-`session` cookie, over loopback) and either signs the admin in (the user row is created on first sign-in) or shows
-the access page `/midhub/login` with the reason (not signed in to AgentHub / not an AgentHub admin / AgentHub
-unreachable / locked in MidHub) and a link to AgentHub's `/login`. Every 5 minutes a session is re-checked with
-AgentHub: an admin who signed out of AgentHub loses MidHub on the next request. If AgentHub is down, MidHub cannot
+`session` cookie, over loopback) and either signs the person in with that role (the user row is created on first sign-in) or shows
+the access page `/midhub/login` with the reason (not signed in to AgentHub / no MidHub access for that AgentHub role /
+AgentHub unreachable / locked in MidHub) and a link to AgentHub's `/login`. Every 5 minutes a session is re-checked with
+AgentHub: someone who signed out of AgentHub loses MidHub on the next request, and a role changed in AgentHub
+(admin <-> user) is written to MidHub at that check. If AgentHub is down, MidHub cannot
 be used (fail closed). Logging out of MidHub clears only MidHub's cookie.
 
 **Demoting an admin - current limitation.** Until the AgentHub change "Task 0: `/api/auth/me` reflects the DB"
@@ -213,9 +215,9 @@ Then:
 ### Locked out?
 
 There are no passwords to get wrong. An admin can lock a user under Admin -> ผู้ใช้ (that person then cannot use
-MidHub even while still an AgentHub admin) and unlock them there; a lock lasts until unlocked. Admins cannot lock
+MidHub even while still an AgentHub admin or user) and unlock them there; a lock lasts until unlocked. Admins cannot lock
 themselves. Break-glass if every admin is locked, as `bsmmidhub` in APP_DIR:
-`echo 'UPDATE "User" SET "lockedAt" = NULL;' | DATABASE_URL=file:/opt/midhub/db/midhub.db npx prisma db execute --stdin`. To take someone's access away for good, lock them here and remove their admin role in AgentHub (see the limitation under "Who can sign in").
+`echo 'UPDATE "User" SET "lockedAt" = NULL;' | DATABASE_URL=file:/opt/midhub/db/midhub.db npx prisma db execute --stdin`. To take someone's access away for good, lock them here and remove or downgrade their account in AgentHub (see the limitation under "Who can sign in").
 
 ## 6. Sign-in via AgentHub
 

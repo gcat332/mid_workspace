@@ -19,6 +19,11 @@ export type AgentHubDenial = "signed_out" | "not_admin" | "unreachable"
 export type MidHubRole = "admin" | "member"
 export type AgentHubLookup = { ok: true; email: string; role: MidHubRole } | { ok: false; reason: AgentHubDenial }
 
+/** AgentHub role -> MidHub role (exact, case-sensitive); null for any other value (no MidHub access). */
+export function midHubRoleOf(agentHubRole: unknown): MidHubRole | null {
+  return agentHubRole === "admin" ? "admin" : agentHubRole === "user" ? "member" : null
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+$/
 /** Shared by the browser path and the Agent API: shape check plus the 254-char limit (never truncate). */
 export const isValidEmail = (v: string): boolean => v.length <= 254 && EMAIL_RE.test(v)
@@ -71,9 +76,10 @@ export async function lookupAgentHubUser(sessionCookie: string | undefined): Pro
   }
   const { email, role } = (typeof body === "object" && body !== null ? body : {}) as { email?: unknown; role?: unknown }
   if (typeof role !== "string") return unreachable("status 200 but no role")
-  if (role !== "admin" && role !== "user") return deny("not_admin")
+  const midHubRole = midHubRoleOf(role)
+  if (!midHubRole) return deny("not_admin")
   if (typeof email !== "string" || !isValidEmail(email)) return unreachable("status 200 but no valid email")
-  return { ok: true, email: email.toLowerCase(), role: role === "admin" ? "admin" : "member" }
+  return { ok: true, email: email.toLowerCase(), role: midHubRole }
 }
 
 // Diagnostics for ops: the cause only (status, timeout, connection error code). Never the cookie or any header.
