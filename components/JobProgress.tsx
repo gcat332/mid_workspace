@@ -21,7 +21,7 @@ type Props = {
   onOpenMid: (name: string) => void
   onClose: () => void
   /** Called whenever the loaded job's kind/status changes (lets a host show a follow-up such as the instance record link). */
-  /** Who is looking: retry/cancel follow the engine's rules (removal = admin only; install/clone = creator or admin). */
+  /** Who is looking: retry/cancel are shown to admins only (the APIs are admin-only). */
   viewer: { isAdmin: boolean; userId: string }
   onStatus?: (job: { kind: string; status: string }) => void
 }
@@ -148,8 +148,8 @@ export function JobProgress({ jobId, onJobChange, onOpenMid, onClose, onStatus, 
   const succeeded = job?.status === "succeeded"
   const active = job ? isActiveJobStatus(job.status) : true
   const removal = job ? isRemovalKind(job.kind) : false
-  const mayAct = viewer.isAdmin || (!removal && !!job && job.createdBy === viewer.userId)
-  const noActReason = removal ? "ต้องเป็น Admin" : "เฉพาะผู้สร้างงานหรือ Admin"
+  // The retry / cancel APIs are admin-only (member access): a non-admin, creator or not, could only get a 403.
+  const mayAct = viewer.isAdmin
   const isInstall = job?.kind === "install" || job?.kind === "clone"
   const progress = parseProgress(lines.map((l) => (l.type === "log" && l.msg ? l.msg : "")))
 
@@ -261,7 +261,7 @@ export function JobProgress({ jobId, onJobChange, onOpenMid, onClose, onStatus, 
             message: job?.error ?? "งานล้มเหลว",
             detail: [...lines].reverse().find((l) => l.type === "error")?.detail,
           }} />
-          {!mayAct && <p role="status" className="text-sm text-amber-700">ลองใหม่หรือยกเลิกไม่ได้: {noActReason}</p>}
+          {!mayAct && <p role="status" className="text-sm text-amber-700">ลองใหม่หรือยกเลิกไม่ได้: ต้องเป็น Admin</p>}
           {mayAct && <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} onClick={() => void retry()} className="btn-primary px-4 py-2 text-sm font-medium">Retry</button>
             {!removal && <button type="button" disabled={busy} onClick={() => setConfirmCancel(true)} className={ghostBtnCls}>Cancel and Delete</button>}

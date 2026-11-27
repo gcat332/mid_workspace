@@ -192,7 +192,7 @@ describe("JobProgress", () => {
   })
 })
 
-describe("JobProgress retry/cancel permissions (engine rules)", () => {
+describe("JobProgress retry/cancel permissions (admin-only APIs)", () => {
   const failed = (kind: string, createdBy: string) => { job = { ...job, kind, status: "failed", stage: "extract", error: "boom", createdBy } }
   const show = async (viewer: { isAdmin: boolean; userId: string }) => {
     render(<JobProgress {...props} viewer={viewer} />)
@@ -218,18 +218,24 @@ describe("JobProgress retry/cancel permissions (engine rules)", () => {
     expect(screen.getByText(/ต้องเป็น Admin/)).toBeTruthy()
   })
 
-  it("install: the creator member sees retry and cancel", async () => {
+  it("install: the creator member sees neither retry nor cancel (the retry/cancel APIs are admin-only)", async () => {
     failed("install", "m1")
     await show(member("m1"))
-    expect(screen.getByText("Retry")).toBeTruthy()
-    expect(screen.getByText("Cancel and Delete")).toBeTruthy()
+    expect(screen.queryByText("Retry")).toBeNull()
+    expect(screen.queryByText("Cancel and Delete")).toBeNull()
+    expect(screen.getByText(/ต้องเป็น Admin/)).toBeTruthy()
   })
 
-  it("install: another member sees neither and the reason 'เฉพาะผู้สร้างงานหรือ Admin'", async () => {
+  it("install: another member sees neither and the reason 'ต้องเป็น Admin'; an admin sees both", async () => {
     failed("clone", "m1")
     await show(member("m2"))
     expect(screen.queryByText("Retry")).toBeNull()
     expect(screen.queryByText("Cancel and Delete")).toBeNull()
-    expect(screen.getByText(/เฉพาะผู้สร้างงานหรือ Admin/)).toBeTruthy()
+    expect(screen.getByText(/ต้องเป็น Admin/)).toBeTruthy()
+    cleanup()
+    failed("clone", "m1")
+    await show({ isAdmin: true, userId: "a1" })
+    expect(screen.getByText("Retry")).toBeTruthy()
+    expect(screen.getByText("Cancel and Delete")).toBeTruthy()
   })
 })
