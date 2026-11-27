@@ -8,7 +8,7 @@ let cidrs: string[] = []
 // The stored MidHub role of user u1 (null = the row is gone). findUnique/updateMany act on it like Prisma would.
 let dbRole: string | null = "admin"
 const userFindUnique = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null))
-const userUpdateMany = vi.hoisted(() => vi.fn(async (_a: { where: unknown; data: { role: string } }) => ({ count: 0 })))
+const userUpdateMany = vi.hoisted(() => vi.fn<(a: { where: unknown; data: { role: string } }) => Promise<{ count: number }>>())
 const auditCreate = vi.hoisted(() => vi.fn(async () => ({})))
 vi.mock("@/lib/db/client", () => ({
   prisma: {
