@@ -49,7 +49,7 @@ it("reason-specific text; unknown reasons fall back to the generic text", async 
     logged_out: await render("logged_out"),
   }
   expect(texts.signed_out).toContain("Signed Out of AgentHub")
-  expect(texts.not_admin).toContain("ไม่ใช่ admin")
+  expect(texts.not_admin).toContain("No MidHub Access")
   expect(texts.unreachable).toContain("AgentHub Unreachable")
   expect(texts.locked).toContain("ถูกล็อก")
   expect(texts.logged_out).toContain("Signed Out of MidHub")
@@ -57,7 +57,7 @@ it("reason-specific text; unknown reasons fall back to the generic text", async 
   const unknown = await render("<script>alert(1)</script>")
   expect(unknown).not.toContain("<script>alert(1)")
   expect(unknown).toContain("Sign In with AgentHub")
-  expect(await render(["not_admin", "x"])).toContain("ไม่ใช่ admin")
+  expect(await render(["not_admin", "x"])).toContain("No MidHub Access")
 })
 
 it("no reason but the MidHub session belongs to a locked user -> locked text", async () => {

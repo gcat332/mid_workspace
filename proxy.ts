@@ -4,7 +4,7 @@ import { decodeJwt } from "jose"
 // (issuer, no `purpose` claim, real userId/email/role, ahAt), not merely confirm a token parses.
 import { signToken, verifyToken, SESSION_COOKIE, type SessionPayload } from "@/lib/auth/jwt"
 import { sessionCookieOptions } from "@/lib/auth/cookie"
-import { AGENTHUB_SESSION_COOKIE, REVERIFY_SECONDS, lookupAgentHubAdmin } from "@/lib/auth/agenthub"
+import { AGENTHUB_SESSION_COOKIE, REVERIFY_SECONDS, lookupAgentHubUser } from "@/lib/auth/agenthub"
 import { auditDenied } from "@/lib/auth/denial-audit"
 import { blockedClientIp, ipBlockedResponse } from "@/lib/net/ip-gate"
 import { clientIpFrom } from "@/lib/net/ip-allowlist"
@@ -158,7 +158,7 @@ export async function proxy(req: NextRequest) {
   // 5) Re-verify with AgentHub once ahAt is older than REVERIFY_SECONDS (fail closed: AgentHub down = no access).
   const now = Math.floor(Date.now() / 1000)
   if (now - payload.ahAt > REVERIFY_SECONDS) {
-    const lookup = await lookupAgentHubAdmin(req.cookies.get(AGENTHUB_SESSION_COOKIE)?.value)
+    const lookup = await lookupAgentHubUser(req.cookies.get(AGENTHUB_SESSION_COOKIE)?.value)
     if (!lookup.ok) {
       await auditDenied(lookup.reason, { email: payload.email, ip: clientIpFrom(req.headers) || "unknown" })
       return isApi ? unauthenticated() : clearSession(redirectTo(req, `${ACCESS_PAGE}?reason=${lookup.reason}`))

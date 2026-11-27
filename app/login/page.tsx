@@ -13,8 +13,8 @@ const REASONS: Record<string, { title: string; body: string }> = {
     body: "MidHub ใช้บัญชีเดียวกับ AgentHub คุณยังไม่ได้เข้าสู่ระบบ AgentHub หรือเซสชันของ AgentHub หมดอายุแล้ว",
   },
   not_admin: {
-    title: "Not an AgentHub Admin",
-    body: "MidHub เปิดให้ใช้เฉพาะ admin ของ AgentHub บัญชี AgentHub ที่เข้าสู่ระบบอยู่ไม่ใช่ admin หากต้องใช้ MidHub ให้ติดต่อ admin ของ AgentHub",
+    title: "No MidHub Access",
+    body: "บัญชี AgentHub ที่เข้าสู่ระบบอยู่ไม่มีสิทธิ์ใช้ MidHub (MidHub เปิดให้ admin และ user ของ AgentHub) หากต้องใช้ MidHub ให้ติดต่อ admin ของ AgentHub",
   },
   unreachable: {
     title: "AgentHub Unreachable",
@@ -22,7 +22,7 @@ const REASONS: Record<string, { title: string; body: string }> = {
   },
   locked: {
     title: "Account Locked",
-    body: "บัญชีของคุณถูกล็อกไม่ให้เข้า MidHub (แม้ยังเป็น admin ของ AgentHub) กรุณาติดต่อ admin ของ MidHub ให้ปลดล็อก",
+    body: "บัญชีของคุณถูกล็อกไม่ให้เข้า MidHub กรุณาติดต่อ admin ของ MidHub ให้ปลดล็อก",
   },
   logged_out: {
     title: "Signed Out of MidHub",
@@ -31,7 +31,7 @@ const REASONS: Record<string, { title: string; body: string }> = {
 }
 const GENERIC = {
   title: "Sign In with AgentHub",
-  body: "MidHub ใช้ได้เฉพาะ admin ของ AgentHub และเข้าสู่ระบบผ่าน AgentHub เท่านั้น",
+  body: "MidHub ใช้บัญชีเดียวกับ AgentHub และเข้าสู่ระบบผ่าน AgentHub เท่านั้น",
 }
 
 type Props = { searchParams: Promise<{ reason?: string | string[] }> }

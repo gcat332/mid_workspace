@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
-import { AGENTHUB_SESSION_COOKIE, lookupAgentHubAdmin, signInFromAgentHub } from "@/lib/auth/agenthub"
+import { AGENTHUB_SESSION_COOKIE, lookupAgentHubUser, signInFromAgentHub } from "@/lib/auth/agenthub"
 import { auditDenied, type DenialReason } from "@/lib/auth/denial-audit"
 import { signToken, SESSION_COOKIE } from "@/lib/auth/jwt"
 import { sessionCookieOptions } from "@/lib/auth/cookie"
@@ -44,14 +44,14 @@ function toAccessPage(reason: DenialReason): NextResponse {
 
 export async function GET(req: NextRequest) {
   const ip = clientIpFrom(req.headers) || "unknown"
-  const lookup = await lookupAgentHubAdmin(req.cookies.get(AGENTHUB_SESSION_COOKIE)?.value)
+  const lookup = await lookupAgentHubUser(req.cookies.get(AGENTHUB_SESSION_COOKIE)?.value)
   if (!lookup.ok) {
     await auditDenied(lookup.reason, { ip })
     return toAccessPage(lookup.reason)
   }
   let session
   try {
-    session = await signInFromAgentHub(lookup.email)
+    session = await signInFromAgentHub(lookup.email, lookup.role)
   } catch (e) {
     if (!(e instanceof MidError && e.code === "account_locked")) throw e
     await auditDenied("locked", { email: lookup.email, ip })
@@ -59,6 +59,6 @@ export async function GET(req: NextRequest) {
   }
   const res = see(nextLocation(req.nextUrl.searchParams.get("next")))
   res.cookies.set(SESSION_COOKIE, await signToken(session), sessionCookieOptions())
-  await recordAudit(session, "auth.login", undefined, { via: "agenthub" })
+  await recordAudit(session, "auth.login", undefined, { via: "agenthub", role: session.role })
   return res
 }

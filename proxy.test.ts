@@ -261,8 +261,8 @@ describe("AgentHub re-verification (ahAt older than 300 s)", () => {
     expect(ahCalls).toBe(1)
   })
 
-  it("demoted admin (AgentHub now says role user): page -> access page reason=not_admin, session cleared", async () => {
-    ah = { status: 200, body: '{"email":"a@x.com","role":"user"}' }
+  it("demoted admin (AgentHub now says role viewer): page -> access page reason=not_admin, session cleared", async () => {
+    ah = { status: 200, body: '{"email":"a@x.com","role":"viewer"}' }
     const res = await proxy(req("/mids/x", { headers: await stale(301) }))
     expect(res.status).toBe(307)
     expect(location(res)!.pathname).toBe("/midhub/login")
@@ -272,7 +272,7 @@ describe("AgentHub re-verification (ahAt older than 300 s)", () => {
   })
 
   it("demoted admin on an API call -> 401 unauthenticated, session cleared", async () => {
-    ah = { status: 200, body: '{"email":"a@x.com","role":"user"}' }
+    ah = { status: 200, body: '{"email":"a@x.com","role":"viewer"}' }
     const res = await proxy(req("/api/mids", { headers: await stale(301) }))
     expect(res.status).toBe(401)
     expect(await res.json()).toMatchObject({ code: "unauthenticated" })

@@ -125,7 +125,7 @@ export async function authenticateAgent(req: Request): Promise<AgentCaller> {
   let user: SessionPayload
   try {
     // Upserts the admin (a first-time actor has never opened MidHub); no session, cookie or auth.login audit row.
-    user = await signInFromAgentHub(email, {
+    user = await signInFromAgentHub(email, "admin", {
       recordLogin: false,
       // Only a brand-new account is audited (traceability); calls for existing users write nothing.
       onCreated: (u) => recordAudit({ userId: u.userId, email: u.email, role: "admin", ahAt: Math.floor(Date.now() / 1000) }, "user.created", undefined, { via: "agenthub", email: u.email }),

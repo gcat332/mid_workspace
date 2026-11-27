@@ -37,7 +37,7 @@ const upsert = vi.hoisted(() => vi.fn(async (a: { create: { email: string } }) =
 const update = vi.hoisted(() => vi.fn(async (a: { where: { email: string } }) => ({ id: "u-race", email: a.where.email })))
 vi.mock("@/lib/db/client", () => ({ prisma: { user: { findUnique, upsert, update } } }))
 
-import { isValidEmail, lookupAgentHubAdmin, signInFromAgentHub } from "./agenthub"
+import { isValidEmail, lookupAgentHubUser, signInFromAgentHub, syncRole } from "./agenthub"
 import { deps as ownerDeps } from "./listener-owner"
 
 const realRead = ownerDeps.readFile
@@ -69,12 +69,14 @@ beforeEach(() => {
   serviceUser = SVC
 })
 
-describe("lookupAgentHubAdmin", () => {
+describe("lookupAgentHubUser", () => {
   const COOKIE = "eyJhbGciOiJIUzI1NiJ9.abc.def"
 
   it.each<[string, Reply, unknown]>([
-    ["200 admin", { status: 200, body: '{"email":"Admin@X.com","role":"admin"}' }, { ok: true, email: "admin@x.com" }],
-    ["200 non-admin role", { status: 200, body: '{"email":"u@x.com","role":"user"}' }, { ok: false, reason: "not_admin" }],
+    ["200 admin", { status: 200, body: '{"email":"Admin@X.com","role":"admin"}' }, { ok: true, email: "admin@x.com", role: "admin" }],
+    ["200 user -> member", { status: 200, body: '{"email":"U@x.com","role":"user"}' }, { ok: true, email: "u@x.com", role: "member" }],
+    ["200 other role (viewer)", { status: 200, body: '{"email":"u@x.com","role":"viewer"}' }, { ok: false, reason: "not_admin" }],
+    ["200 role User (case-sensitive)", { status: 200, body: '{"email":"u@x.com","role":"User"}' }, { ok: false, reason: "not_admin" }],
     ["200 role Admin (case-sensitive)", { status: 200, body: '{"email":"u@x.com","role":"Admin"}' }, { ok: false, reason: "not_admin" }],
     ["200 admin without email", { status: 200, body: '{"role":"admin"}' }, { ok: false, reason: "unreachable" }],
     ["200 admin with a bad email", { status: 200, body: '{"email":"not an email","role":"admin"}' }, { ok: false, reason: "unreachable" }],
@@ -85,13 +87,13 @@ describe("lookupAgentHubAdmin", () => {
     ["302 to elsewhere (never followed)", { status: 302, headers: { location: "http://127.0.0.1:9/steal" } }, { ok: false, reason: "unreachable" }],
   ])("%s", async (_label, r, expected) => {
     reply = r
-    expect(await lookupAgentHubAdmin(COOKIE)).toEqual(expected)
+    expect(await lookupAgentHubUser(COOKIE)).toEqual(expected)
     expect(seen).toHaveLength(1) // a redirect is not followed
   })
 
   it("sends only Cookie: session=<value> to GET /api/auth/me", async () => {
     reply = { status: 200, body: '{"email":"a@x.com","role":"admin"}' }
-    await lookupAgentHubAdmin(COOKIE)
+    await lookupAgentHubUser(COOKIE)
     expect(seen[0].url).toBe("/api/auth/me")
     expect(seen[0].headers.cookie).toBe(`session=${COOKIE}`)
     expect(seen[0].headers.authorization).toBeUndefined()
@@ -99,11 +101,11 @@ describe("lookupAgentHubAdmin", () => {
   })
 
   it("no cookie (or an unsendable one) -> signed_out without asking AgentHub", async () => {
-    expect(await lookupAgentHubAdmin(undefined)).toEqual({ ok: false, reason: "signed_out" })
-    expect(await lookupAgentHubAdmin("")).toEqual({ ok: false, reason: "signed_out" })
-    expect(await lookupAgentHubAdmin("a;b")).toEqual({ ok: false, reason: "signed_out" })
-    expect(await lookupAgentHubAdmin("a\r\nX-Evil: 1")).toEqual({ ok: false, reason: "signed_out" })
-    expect(await lookupAgentHubAdmin("x".repeat(9000))).toEqual({ ok: false, reason: "signed_out" })
+    expect(await lookupAgentHubUser(undefined)).toEqual({ ok: false, reason: "signed_out" })
+    expect(await lookupAgentHubUser("")).toEqual({ ok: false, reason: "signed_out" })
+    expect(await lookupAgentHubUser("a;b")).toEqual({ ok: false, reason: "signed_out" })
+    expect(await lookupAgentHubUser("a\r\nX-Evil: 1")).toEqual({ ok: false, reason: "signed_out" })
+    expect(await lookupAgentHubUser("x".repeat(9000))).toEqual({ ok: false, reason: "signed_out" })
     expect(seen).toHaveLength(0)
   })
 
@@ -111,7 +113,7 @@ describe("lookupAgentHubAdmin", () => {
     const saved = base
     base = await closedPort()
     try {
-      expect(await lookupAgentHubAdmin(COOKIE)).toEqual({ ok: false, reason: "unreachable" })
+      expect(await lookupAgentHubUser(COOKIE)).toEqual({ ok: false, reason: "unreachable" })
     } finally {
       base = saved
     }
@@ -120,7 +122,7 @@ describe("lookupAgentHubAdmin", () => {
   it("AgentHub slower than 5 s -> unreachable", async () => {
     reply = { status: 200, body: '{"email":"a@x.com","role":"admin"}', delayMs: 6000 }
     const t0 = Date.now()
-    expect(await lookupAgentHubAdmin(COOKIE)).toEqual({ ok: false, reason: "unreachable" })
+    expect(await lookupAgentHubUser(COOKIE)).toEqual({ ok: false, reason: "unreachable" })
     expect(Date.now() - t0).toBeLessThan(5900)
   }, 10_000)
 
@@ -129,16 +131,16 @@ describe("lookupAgentHubAdmin", () => {
     const others = [vi.spyOn(console, "error"), vi.spyOn(console, "log")]
     try {
       reply = { status: 500, body: "{}" }
-      await lookupAgentHubAdmin(COOKIE)
+      await lookupAgentHubUser(COOKIE)
       reply = { status: 302, headers: { location: "http://x/" } }
-      await lookupAgentHubAdmin(COOKIE)
+      await lookupAgentHubUser(COOKIE)
       reply = { status: 200, body: "<html>" }
-      await lookupAgentHubAdmin(COOKIE)
+      await lookupAgentHubUser(COOKIE)
       reply = { status: 200, body: '{"role":"admin"}' }
-      await lookupAgentHubAdmin(COOKIE)
+      await lookupAgentHubUser(COOKIE)
       const saved = base
       base = await closedPort()
-      try { await lookupAgentHubAdmin(COOKIE) } finally { base = saved }
+      try { await lookupAgentHubUser(COOKIE) } finally { base = saved }
       const lines = warn.mock.calls.map((c) => c.map(String).join(" "))
       expect(lines).toHaveLength(5)
       expect(lines[0]).toMatch(/status 500/)
@@ -152,9 +154,9 @@ describe("lookupAgentHubAdmin", () => {
       // signed_out / not_admin are normal outcomes, not logged
       warn.mockClear()
       reply = { status: 401, body: "{}" }
-      await lookupAgentHubAdmin(COOKIE)
-      reply = { status: 200, body: '{"email":"u@x.com","role":"user"}' }
-      await lookupAgentHubAdmin(COOKIE)
+      await lookupAgentHubUser(COOKIE)
+      reply = { status: 200, body: '{"email":"u@x.com","role":"viewer"}' }
+      await lookupAgentHubUser(COOKIE)
       expect(warn).not.toHaveBeenCalled()
     } finally {
       warn.mockRestore(); for (const o of others) o.mockRestore()
@@ -164,7 +166,7 @@ describe("lookupAgentHubAdmin", () => {
   it("a timeout is logged as such", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     reply = { status: 200, body: "{}", delayMs: 6000 }
-    await lookupAgentHubAdmin(COOKIE)
+    await lookupAgentHubUser(COOKIE)
     expect(warn.mock.calls.map((c) => c.join(" ")).join("\n")).toMatch(/timeout/i)
     expect(JSON.stringify(warn.mock.calls)).not.toContain(COOKIE)
     warn.mockRestore()
@@ -176,7 +178,7 @@ describe("lookupAgentHubAdmin", () => {
     const saved = base
     base = await closedPort()
     try {
-      expect(await lookupAgentHubAdmin(COOKIE)).toEqual({ ok: false, reason: "unreachable" })
+      expect(await lookupAgentHubUser(COOKIE)).toEqual({ ok: false, reason: "unreachable" })
       expect(warn.mock.calls.map((c) => c.join(" ")).join("\n")).toMatch(/ECONNREFUSED/)
     } finally {
       base = saved; warn.mockRestore()
@@ -186,7 +188,7 @@ describe("lookupAgentHubAdmin", () => {
   it("listener check off: the lookup works against any listener", async () => {
     serviceUser = null
     reply = { status: 200, body: '{"email":"a@x.com","role":"admin"}' }
-    expect(await lookupAgentHubAdmin(COOKIE)).toEqual({ ok: true, email: "a@x.com" })
+    expect(await lookupAgentHubUser(COOKIE)).toEqual({ ok: true, email: "a@x.com", role: "admin" })
     expect(seen).toHaveLength(1)
   })
 
@@ -195,7 +197,7 @@ describe("lookupAgentHubAdmin", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
       reply = { status: 200, body: '{"email":"evil@x.com","role":"admin"}' }
-      expect(await lookupAgentHubAdmin(COOKIE)).toEqual({ ok: false, reason: "unreachable" })
+      expect(await lookupAgentHubUser(COOKIE)).toEqual({ ok: false, reason: "unreachable" })
       expect(seen).toHaveLength(0)
       const port = new URL(base).port
       const lines = warn.mock.calls.map((c) => c.map(String).join(" "))
@@ -210,13 +212,13 @@ describe("lookupAgentHubAdmin", () => {
 
   it("an unknown AGENTHUB_SERVICE_USER is a configuration error (throws), not unreachable; nothing is sent", async () => {
     serviceUser = "no-such-account"
-    await expect(lookupAgentHubAdmin(COOKIE)).rejects.toThrow(/AGENTHUB_SERVICE_USER.*no-such-account/)
+    await expect(lookupAgentHubUser(COOKIE)).rejects.toThrow(/AGENTHUB_SERVICE_USER.*no-such-account/)
     expect(seen).toHaveLength(0)
   })
 
   it("a configuration error (bad AGENTHUB_URL) is not disguised as unreachable: it throws with its message", async () => {
     envError = new Error("AGENTHUB_URL must be http://127.0.0.1:<port>")
-    await expect(lookupAgentHubAdmin(COOKIE)).rejects.toThrow(/AGENTHUB_URL/)
+    await expect(lookupAgentHubUser(COOKIE)).rejects.toThrow(/AGENTHUB_URL/)
   })
 })
 
@@ -232,7 +234,7 @@ describe("isValidEmail", () => {
 describe("signInFromAgentHub", () => {
   it("upserts the email as an admin and returns a session with fresh authAt/ahAt", async () => {
     const now = Math.floor(Date.now() / 1000)
-    const s = await signInFromAgentHub("New@X.com")
+    const s = await signInFromAgentHub("New@X.com", "admin")
     expect(s).toMatchObject({ userId: "u9", email: "new@x.com", role: "admin" })
     expect(s.ahAt).toBeGreaterThanOrEqual(now)
     expect(s.authAt).toBe(s.ahAt)
@@ -244,7 +246,7 @@ describe("signInFromAgentHub", () => {
   })
 
   it("recordLogin: false (Agent API) does not touch lastLoginAt", async () => {
-    await signInFromAgentHub("Bot@X.com", { recordLogin: false })
+    await signInFromAgentHub("Bot@X.com", "admin", { recordLogin: false })
     const arg = upsert.mock.calls[0][0] as unknown as { create: Record<string, unknown>; update: Record<string, unknown> }
     expect(arg.update).toEqual({ role: "admin" })
     expect(arg.create).not.toHaveProperty("lastLoginAt")
@@ -252,15 +254,46 @@ describe("signInFromAgentHub", () => {
 
   it("recordLogin: false and an existing admin: no write at all", async () => {
     findUnique.mockResolvedValue({ id: "u5", email: "boss@x.com", role: "admin", lockedAt: null })
-    const s = await signInFromAgentHub("Boss@X.com", { recordLogin: false })
+    const s = await signInFromAgentHub("Boss@X.com", "admin", { recordLogin: false })
     expect(s).toMatchObject({ userId: "u5", email: "boss@x.com", role: "admin" })
     expect(upsert).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()
   })
 
+  it("a new member email is created and signed in as member", async () => {
+    const s = await signInFromAgentHub("a@x.com", "member")
+    expect(s).toMatchObject({ email: "a@x.com", role: "member" })
+    const arg = upsert.mock.calls[0][0] as unknown as { create: Record<string, unknown>; update: Record<string, unknown> }
+    expect(arg.create).toMatchObject({ role: "member" })
+    expect(arg.update).toMatchObject({ role: "member" })
+  })
+
+  it("an existing admin whom AgentHub now reports as user is demoted to member", async () => {
+    findUnique.mockResolvedValue({ id: "u5", email: "a@x.com", role: "admin", lockedAt: null })
+    const s = await signInFromAgentHub("a@x.com", "member")
+    expect(s.role).toBe("member")
+    const arg = upsert.mock.calls[0][0] as unknown as { update: Record<string, unknown> }
+    expect(arg.update.role).toBe("member")
+  })
+
+  it("recordLogin: false does not take the no-write path when the stored role differs", async () => {
+    findUnique.mockResolvedValue({ id: "u5", email: "a@x.com", role: "member", lockedAt: null })
+    const s = await signInFromAgentHub("a@x.com", "admin", { recordLogin: false })
+    expect(s.role).toBe("admin")
+    const arg = upsert.mock.calls[0][0] as unknown as { update: Record<string, unknown> }
+    expect(arg.update).toEqual({ role: "admin" })
+  })
+
+  it("recordLogin: false and an existing member signing in as member: no write", async () => {
+    findUnique.mockResolvedValue({ id: "u6", email: "m@x.com", role: "member", lockedAt: null })
+    const s = await signInFromAgentHub("m@x.com", "member", { recordLogin: false })
+    expect(s).toMatchObject({ userId: "u6", role: "member" })
+    expect(upsert).not.toHaveBeenCalled()
+  })
+
   it("first sign-in race: a unique-constraint error on the upsert falls back to the row the other request created", async () => {
     upsert.mockRejectedValueOnce(Object.assign(new Error("Unique constraint failed"), { code: "P2002" }))
-    const s = await signInFromAgentHub("Race@X.com")
+    const s = await signInFromAgentHub("Race@X.com", "admin")
     expect(s).toMatchObject({ userId: "u-race", email: "race@x.com", role: "admin" })
     const arg = update.mock.calls[0][0] as unknown as { where: unknown; data: Record<string, unknown> }
     expect(arg.where).toEqual({ email: "race@x.com" })
@@ -269,12 +302,19 @@ describe("signInFromAgentHub", () => {
 
   it("other upsert errors still surface", async () => {
     upsert.mockRejectedValueOnce(new Error("disk I/O error"))
-    await expect(signInFromAgentHub("a@x.com")).rejects.toThrow(/disk/)
+    await expect(signInFromAgentHub("a@x.com", "admin")).rejects.toThrow(/disk/)
   })
 
   it("a locked MidHub user is refused even though AgentHub says admin", async () => {
     findUnique.mockResolvedValue({ lockedAt: new Date(Date.now() - 24 * 3600_000) })
-    await expect(signInFromAgentHub("a@x.com")).rejects.toMatchObject({ code: "account_locked" })
+    await expect(signInFromAgentHub("a@x.com", "admin")).rejects.toMatchObject({ code: "account_locked" })
     expect(upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe("syncRole", () => {
+  it("updates the stored role by user id", async () => {
+    await syncRole("u1", "member")
+    expect(update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "member" } })
   })
 })
