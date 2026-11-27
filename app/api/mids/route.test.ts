@@ -7,6 +7,10 @@ vi.mock("@/lib/auth/helpers", () => ({
     if (!signedIn) throw new Response("{}", { status: 401 })
     return { userId: "u1", email: "a@x.com", role: "member" }
   }),
+  requireAdmin: vi.fn(async () => {
+    if (!signedIn) throw new Response("{}", { status: 401 })
+    return { userId: "u1", email: "a@x.com", role: "admin" }
+  }),
 }))
 const listMids = vi.hoisted(() => vi.fn())
 const getMid = vi.hoisted(() => vi.fn())

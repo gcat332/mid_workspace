@@ -14,7 +14,10 @@ process.env.DATABASE_URL = dbUrl
 const root = path.join(dir, "root")
 process.env.MIDHUB_ROOT = root
 
-vi.mock("@/lib/auth/helpers", () => ({ requireUser: vi.fn(async () => ({ userId: "u1", email: "a@x.com", role: "member", authAt: 0 })) }))
+vi.mock("@/lib/auth/helpers", () => ({
+  requireUser: vi.fn(async () => ({ userId: "u1", email: "a@x.com", role: "admin", authAt: 0 })),
+  requireAdmin: vi.fn(async () => ({ userId: "u1", email: "a@x.com", role: "admin", authAt: 0 })),
+}))
 vi.mock("@/lib/audit", () => ({ recordAudit: vi.fn(async () => {}) }))
 const callHelper = vi.hoisted(() => vi.fn(async () => ({ ok: true as const })))
 vi.mock("@/lib/helper/client", () => ({ callHelper }))

@@ -33,7 +33,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ name: string
 /** Per-MID AgentHub opt-in (integration spec 5.2). Only `{ agentAccess: boolean }`; any member, any state but removed. */
 export async function PATCH(req: Request, ctx: { params: Promise<{ name: string }> }) {
   try {
-    const user = await requireUser()
+    const user = await requireAdmin()
     const name = validateMidName((await ctx.params).name)
     const body = await readJsonObject(req)
     const keys = body ? Object.keys(body) : []

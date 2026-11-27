@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requireUser } from "@/lib/auth/helpers"
+import { assertAdmin, requireUser } from "@/lib/auth/helpers"
 import { recordAudit } from "@/lib/audit"
 import { callHelper } from "@/lib/helper/client"
 import { handleRouteError, readJsonObject } from "@/lib/http/route"
@@ -30,9 +30,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ name: string }
     const body = parseBody(await readJsonObject(req))
     if (!body) return invalid("คำสั่งไม่ถูกต้อง ต้องเป็น start, stop, restart หรือ fixOwnership")
     const { action, confirmLowMemory } = body
+    if (action === "fixOwnership") assertAdmin(user)
 
     const { name } = await ctx.params
-    // fixOwnership stays available: it is the repair step the error messages point to (e.g. after a failed install).
+    // fixOwnership (admin-only, checked above) skips the settle gate: it is the repair step the error messages point to (e.g. after a failed install).
     if (action !== "fixOwnership") await assertSettled(name)
     const mid = await getMid(name)
 

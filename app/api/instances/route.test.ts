@@ -49,14 +49,16 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) })
 const body = { label: "demo", url: "https://demo.service-now.com", midUser: "mid", password: "TopSecret!" }
 
 describe("instances API", () => {
-  it("member can GET/POST/test but not PATCH/DELETE; signed out is 401", async () => {
+  it("a member is refused on every method (403); signed out is 401", async () => {
     const { GET, POST } = await import("./route")
     const { POST: TEST } = await import("./test/route")
     const { PATCH, DELETE } = await import("./[id]/route")
     role = "member"
-    expect((await GET()).status).toBe(200)
-    expect((await POST(json("POST", body))).status).toBe(201)
-    expect((await TEST(json("POST", body))).status).toBe(200)
+    expect((await GET()).status).toBe(403)
+    expect((await POST(json("POST", body))).status).toBe(403)
+    expect((await TEST(json("POST", body))).status).toBe(403)
+    expect(instance.create).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
     expect((await PATCH(json("PATCH", { label: "x" }), ctx("i0"))).status).toBe(403)
     expect((await DELETE(json("DELETE"), ctx("i0"))).status).toBe(403)
     expect(instance.update).not.toHaveBeenCalled(); expect(instance.delete).not.toHaveBeenCalled()

@@ -49,10 +49,15 @@ export async function requireUser(): Promise<SessionPayload> {
   return user
 }
 
+/** Throws the 403 Response unless `user` is an admin (for routes where only some requests need an admin). */
+export function assertAdmin(user: SessionPayload): void {
+  if (user.role !== "admin") throw jsonResponse("forbidden", FORBIDDEN_MESSAGE, 403)
+}
+
 /** Throws 401 when not signed in, 403 when not an admin. */
 export async function requireAdmin(): Promise<SessionPayload> {
   const user = await requireUser()
-  if (user.role !== "admin") throw jsonResponse("forbidden", FORBIDDEN_MESSAGE, 403)
+  assertAdmin(user)
   return user
 }
 

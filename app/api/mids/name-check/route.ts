@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requireUser } from "@/lib/auth/helpers"
+import { requireAdmin } from "@/lib/auth/helpers"
 import { prisma } from "@/lib/db/client"
 import { handleRouteError } from "@/lib/http/route"
 import { MID_NAME_RE } from "@/lib/mids/name-regex"
@@ -8,7 +8,7 @@ import { MidError } from "@/lib/mids/names"
 
 export async function GET(req: Request) {
   try {
-    await requireUser()
+    await requireAdmin()
     const name = new URL(req.url).searchParams.get("name") ?? ""
     if (!MID_NAME_RE.test(name)) return NextResponse.json({ valid: false, available: false, message: new MidError("invalid_name").message })
     const row = await prisma.midServer.findUnique({ where: { name } })

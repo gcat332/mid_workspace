@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requireUser } from "@/lib/auth/helpers"
+import { requireAdmin, requireUser } from "@/lib/auth/helpers"
 import { recordAudit } from "@/lib/audit"
 import { handleRouteError, readJsonObject } from "@/lib/http/route"
 import { parseCreateBody, startInstall } from "@/lib/jobs/lifecycle"
@@ -17,7 +17,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireAdmin()
     const body = await readJsonObject(req)
     if (!body) throw new MidError("invalid_request")
     const input = parseCreateBody(body)

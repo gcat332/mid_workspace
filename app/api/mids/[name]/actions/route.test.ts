@@ -2,10 +2,14 @@ import { beforeEach, expect, it, vi } from "vitest"
 import { MidError } from "@/lib/mids/names"
 
 let signedIn = true
+let role: "admin" | "member" = "member"
 vi.mock("@/lib/auth/helpers", () => ({
   requireUser: vi.fn(async () => {
     if (!signedIn) throw new Response("{}", { status: 401 })
-    return { userId: "u1", email: "a@x.com", role: "member" }
+    return { userId: "u1", email: "a@x.com", role }
+  }),
+  assertAdmin: vi.fn((user: { role: string }) => {
+    if (user.role !== "admin") throw new Response(JSON.stringify({ code: "forbidden", message: "forbidden" }), { status: 403 })
   }),
 }))
 const callHelper = vi.hoisted(() => vi.fn())
@@ -26,6 +30,7 @@ const mid = (state: string) => ({ name: "m1", status: { state } })
 
 beforeEach(() => {
   signedIn = true
+  role = "member"
   for (const m of [callHelper, readHostMemory, getMid, recordAudit]) m.mockReset()
   getMid.mockResolvedValue(mid("stopped"))
   readHostMemory.mockResolvedValue({ totalBytes: 8 * GIB, availableBytes: 4 * GIB })
@@ -109,12 +114,24 @@ it("helper errors pass through handleRouteError and are audited as failures (M6)
   expect(recordAudit).toHaveBeenLastCalledWith(expect.anything(), "mid.stop", "m1", { ok: false, code: "helper_down" })
 })
 
-it("fixOwnership: members may run it, no memory check, calls the helper and is audited (I4)", async () => {
+it("fixOwnership: admin-only; no memory check, calls the helper and is audited", async () => {
   const { POST } = await import("./route")
+  role = "admin"
   readHostMemory.mockResolvedValue({ totalBytes: 8 * GIB, availableBytes: 0.1 * GIB })
   const res = await POST(post({ action: "fixOwnership" }), ctx())
   expect(res.status).toBe(200)
   expect(callHelper).toHaveBeenCalledWith({ op: "fixOwnership", name: "m1" })
   expect(readHostMemory).not.toHaveBeenCalled()
-  expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ role: "member" }), "mid.fix_ownership", "m1", {})
+  expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ role: "admin" }), "mid.fix_ownership", "m1", {})
+})
+
+it("fixOwnership: a member gets 403 forbidden and the helper is not called; start still proceeds", async () => {
+  const { POST } = await import("./route")
+  const res = await POST(post({ action: "fixOwnership" }), ctx())
+  expect(res.status).toBe(403)
+  expect((await res.json()).code).toBe("forbidden")
+  expect(callHelper).not.toHaveBeenCalled()
+  expect(recordAudit).not.toHaveBeenCalled()
+  expect((await POST(post({ action: "start" }), ctx())).status).toBe(200)
+  expect(callHelper).toHaveBeenCalledWith({ op: "start", name: "m1" })
 })

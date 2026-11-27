@@ -3,9 +3,9 @@ import { beforeEach, expect, it, vi } from "vitest"
 let signedIn = true
 vi.mock("@/lib/auth/helpers", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth/helpers")>()),
-  requireUser: vi.fn(async () => {
+  requireAdmin: vi.fn(async () => {
     if (!signedIn) throw new Response("{}", { status: 401 })
-    return { userId: "u1", email: "a@x.com", role: "member" }
+    return { userId: "u1", email: "a@x.com", role: "admin" }
   }),
 }))
 const listPackages = vi.fn(async () => [{ buildstamp: "b1", bytes: 5 }])
@@ -23,7 +23,7 @@ it("401 when signed out, without listing", async () => {
   expect(listPackages).not.toHaveBeenCalled()
 })
 
-it("returns the cached packages for a member", async () => {
+it("returns the cached packages for an admin", async () => {
   const { GET } = await import("./route")
   const res = await GET()
   expect(res.status).toBe(200)

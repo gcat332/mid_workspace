@@ -17,6 +17,10 @@ vi.mock("@/lib/auth/helpers", async (orig) => ({
     if (!signedIn) throw new Response(JSON.stringify({ code: "unauthorized" }), { status: 401 })
     return { userId: "u1", email: "m@x.com", role: "member" }
   }),
+  requireAdmin: vi.fn(async () => {
+    if (!signedIn) throw new Response(JSON.stringify({ code: "unauthorized" }), { status: 401 })
+    return { userId: "u1", email: "m@x.com", role: "admin" }
+  }),
 }))
 
 let prisma: typeof import("@/lib/db/client").prisma

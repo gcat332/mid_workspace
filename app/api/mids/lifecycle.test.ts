@@ -65,7 +65,7 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 beforeEach(async () => {
-  role = "member"
+  role = "admin"
   eng.__abortForTests()
   eng.__resetForTests()
   // Stages that park until the engine aborts, so jobs stay "running" and never touch the host.
@@ -191,6 +191,7 @@ describe("DELETE /api/mids/[name]", () => {
   const mk = (name: string, state: string) => prisma.midServer.create({ data: { name, dir: "/x", serviceName: "s", state, createdBy: "t" } })
 
   it("member 403", async () => {
+    role = "member"
     await mk("d1", "installed")
     expect((await del("d1", { confirmName: "d1" })).status).toBe(403)
   })
@@ -277,6 +278,7 @@ describe("retry/cancel permissions and audit", () => {
   const ctxOf = (id: string) => ({ params: Promise.resolve({ id }) })
 
   it("member cannot retry or cancel another user's job (403)", async () => {
+    role = "member"
     await failedJob("other1", "someone-else")
     const retry = await import("../jobs/[id]/retry/route")
     const cancel = await import("../jobs/[id]/cancel/route")

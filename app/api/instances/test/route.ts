@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requireUser } from "@/lib/auth/helpers"
+import { requireAdmin } from "@/lib/auth/helpers"
 import { recordAudit } from "@/lib/audit"
 import { handleRouteError, readJsonObject } from "@/lib/http/route"
 import { normalizeInstanceUrl, testConnection } from "@/lib/instances/service"
@@ -9,7 +9,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "")
 // Tests credentials without saving anything.
 export async function POST(req: Request) {
   try {
-    const me = await requireUser()
+    const me = await requireAdmin()
     const b = (await readJsonObject(req)) ?? {}
     const url = normalizeInstanceUrl(str(b.url))
     const r = await testConnection({ url, midUser: str(b.midUser), password: str(b.password) })
