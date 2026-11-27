@@ -33,7 +33,7 @@ it("links to AgentHub's own /login (absolute path, no /midhub) with the English 
   const html = await render("signed_out")
   expect(html).toContain('href="/login"')
   expect(html).toContain("Sign In with AgentHub")
-  expect(html).toContain("เข้าสู่ระบบ AgentHub ด้วยบัญชี admin แล้วกลับมาที่ /midhub")
+  expect(html).toContain("เข้าสู่ระบบ AgentHub แล้วกลับมาที่ /midhub")
   expect(html).not.toContain('href="/midhub/login"')
   // no local login of any kind
   expect(html).not.toContain("<form")

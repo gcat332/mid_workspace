@@ -63,7 +63,7 @@ export default async function LoginPage({ searchParams }: Props) {
           Sign In with AgentHub
         </a>
         <p className="mt-3 text-xs text-gray-500 dark:text-neutral-400">
-          เข้าสู่ระบบ AgentHub ด้วยบัญชี admin แล้วกลับมาที่ /midhub
+          เข้าสู่ระบบ AgentHub แล้วกลับมาที่ /midhub
         </p>
         <div className="mt-5 border-t border-gray-100 dark:border-neutral-700 pt-4 text-center">
           <a href={`${BASE_PATH}/api/auth/agenthub`} className="text-sm text-blue-600 dark:text-blue-400 hover:underline">
