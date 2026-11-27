@@ -147,7 +147,7 @@ export function Dashboard({ email, userId, isAdmin }: { email: string; userId: s
   return (
     <AppChrome user={{ email, role: isAdmin ? "admin" : "member" }}>
       <main className="px-4 md:px-8 py-4">
-        <DashboardToolbar host={host} mids={mids ?? []} onImport={() => setImporting(true)} onCreate={openWizard} />
+        <DashboardToolbar host={host} mids={mids ?? []} onImport={() => setImporting(true)} onCreate={openWizard} canManage={isAdmin} />
         {forbidden && (
           <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             <p>หน้านั้นสำหรับ Admin เท่านั้น (ต้องเป็น Admin) หากต้องการสิทธิ์ ให้ติดต่อ Admin ของ MidHub</p>

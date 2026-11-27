@@ -61,7 +61,7 @@ describe("Configuration form", () => {
   it("puts Save in a right-aligned action row", async () => {
     const f = { url: "https://x", username: "u", midName: "m", useProxy: false, proxyHost: "", proxyPort: "", proxyUser: "", heapMb: 1024 }
     mocked.mockImplementation((p) => json(String(p).endsWith("/backups") ? { backups: [] } : { files: { "config.xml": { content: "", hash: "a" }, "wrapper-override.conf": { content: "", hash: "b" } }, form: f }))
-    render(<ConfigTab midName="m" canRestart={false} onRestart={() => {}} />)
+    render(<ConfigTab midName="m" canRestart={false} onRestart={() => {}} readOnly={false} />)
     const save = await screen.findByRole("button", { name: "Save" })
     expect(save.parentElement!.className).toContain("justify-end")
     const label = screen.getByText("Username").closest("label")!
@@ -72,7 +72,7 @@ describe("Configuration form", () => {
   it("groups fields into Instance, MID Server and Proxy sections in that order", async () => {
     const f = { url: "https://x", username: "u", midName: "m", useProxy: true, proxyHost: "p", proxyPort: "3128", proxyUser: "", heapMb: 1024 }
     mocked.mockImplementation((p) => json(String(p).endsWith("/backups") ? { backups: [] } : { files: { "config.xml": { content: "", hash: "a" }, "wrapper-override.conf": { content: "", hash: "b" } }, form: f }))
-    render(<ConfigTab midName="m" canRestart={false} onRestart={() => {}} />)
+    render(<ConfigTab midName="m" canRestart={false} onRestart={() => {}} readOnly={false} />)
     await screen.findByRole("button", { name: "Save" })
     const groups = screen.getAllByRole("group").filter((g) => g.tagName === "FIELDSET")
     expect(groups.map((g) => g.querySelector("legend")?.textContent)).toEqual(["Instance", "MID Server", "Proxy"])

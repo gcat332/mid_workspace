@@ -34,6 +34,7 @@ const sectionCls = "grid gap-x-4 gap-y-3 lg:grid-cols-2"
 const legendCls = "mb-2 text-sm font-semibold text-gray-900 dark:text-neutral-100"
 const btn = "rounded-lg border px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
 const fmt = (iso: string) => new Date(iso).toLocaleString("th-TH")
+const READ_ONLY_NOTE = "อ่านได้อย่างเดียว — แก้ config ได้เฉพาะ admin"
 const KEEP_PW = "•••••••• (ตั้งไว้แล้ว — เว้นว่าง = ไม่เปลี่ยน)"
 
 type Props = {
@@ -44,9 +45,11 @@ type Props = {
   canRestart: boolean
   /** Restart request owned by MidPanel (handles the low-memory confirmation). */
   onRestart: () => void
+  /** Members: view the masked config only. No writes, and no backups (the API refuses both). */
+  readOnly: boolean
 }
 
-export function ConfigTab({ midName, busyReason = null, canRestart, onRestart }: Props) {
+export function ConfigTab({ midName, busyReason = null, canRestart, onRestart, readOnly }: Props) {
   const dark = useIsDark()
   const base = `/mids/${encodeURIComponent(midName)}/config`
   const [data, setData] = useState<Data | null>(null)
@@ -84,9 +87,9 @@ export function ConfigTab({ midName, busyReason = null, canRestart, onRestart }:
       if (!res.ok) { setErr(await readApiError(res)); return }
       if (!keepError) setErr(null)
       apply((await res.json()) as Data)
-      await loadBackups()
+      if (!readOnly) await loadBackups()
     } catch { setErr(NETWORK) }
-  }, [base, apply, loadBackups])
+  }, [base, apply, loadBackups, readOnly])
 
   // Initial fetch: every setState inside load() happens after an await.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -132,6 +135,7 @@ export function ConfigTab({ midName, busyReason = null, canRestart, onRestart }:
         ))}
       </div>
 
+      {readOnly && <p role="status" className="text-sm text-gray-600">{READ_ONLY_NOTE}</p>}
       {busyReason && <p role="status" className="text-sm text-amber-700">{busyReason} — แก้ไขและบันทึกไม่ได้จนกว่างานจะเสร็จ</p>}
       {saved && !err && <p role="status" className="text-sm text-emerald-700">Saved</p>}
       {data.warning && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{data.warning}</p>}
@@ -150,21 +154,21 @@ export function ConfigTab({ midName, busyReason = null, canRestart, onRestart }:
           <fieldset className={sectionCls}>
             <legend className={legendCls}>Instance</legend>
             <label className={`${fieldCls} lg:col-span-2`}>Instance URL
-              <input className={input} value={form.url} onChange={(e) => setF("url", e.target.value)} /></label>
+              <input disabled={readOnly} className={input} value={form.url} onChange={(e) => setF("url", e.target.value)} /></label>
             <label className={fieldCls}>Username
-              <input className={input} value={form.username} onChange={(e) => setF("username", e.target.value)} autoComplete="off" /></label>
+              <input disabled={readOnly} className={input} value={form.username} onChange={(e) => setF("username", e.target.value)} autoComplete="off" /></label>
             <label className={fieldCls}>Password <span className="font-normal text-gray-500">(เว้นว่าง = ไม่เปลี่ยน)</span>
-              <input className={input} type="password" value={pw.password} onChange={(e) => { setSaved(false); setPw({ ...pw, password: e.target.value }) }} autoComplete="new-password"
+              <input disabled={readOnly} className={input} type="password" value={pw.password} onChange={(e) => { setSaved(false); setPw({ ...pw, password: e.target.value }) }} autoComplete="new-password"
                 placeholder={form.hasPassword ? KEEP_PW : "Not Set"} /></label>
           </fieldset>
 
           <fieldset className={sectionCls}>
             <legend className={legendCls}>MID Server</legend>
             <label className={fieldCls}>MID Server Name
-              <input className={input} value={form.midName} onChange={(e) => setF("midName", e.target.value)} /></label>
+              <input disabled={readOnly} className={input} value={form.midName} onChange={(e) => setF("midName", e.target.value)} /></label>
             <div>
               <label className={`${fieldCls} block`}>Heap (MB)
-                <input className={input} type="number" min={MIN_HEAP_MB} max={MAX_HEAP_MB} step={64} value={Number.isNaN(form.heapMb) ? "" : form.heapMb}
+                <input disabled={readOnly} className={input} type="number" min={MIN_HEAP_MB} max={MAX_HEAP_MB} step={64} value={Number.isNaN(form.heapMb) ? "" : form.heapMb}
                   onChange={(e) => setF("heapMb", e.target.valueAsNumber)} aria-invalid={!heapOk} aria-describedby="heap-range" /></label>
               <p id="heap-range" className="mt-1 text-xs text-gray-500">{MIN_HEAP_MB}–{MAX_HEAP_MB} MB</p>
             </div>
@@ -174,24 +178,24 @@ export function ConfigTab({ midName, busyReason = null, canRestart, onRestart }:
           <fieldset className={sectionCls}>
             <legend className={legendCls}>Proxy</legend>
             <label className="flex items-center gap-2 text-sm text-gray-700 lg:col-span-2">
-              <input type="checkbox" checked={form.useProxy} onChange={(e) => setF("useProxy", e.target.checked)} /> Use Proxy</label>
+              <input type="checkbox" disabled={readOnly} checked={form.useProxy} onChange={(e) => setF("useProxy", e.target.checked)} /> Use Proxy</label>
             {form.useProxy && (
               <>
                 <label className={fieldCls}>Proxy Host
-                  <input className={input} value={form.proxyHost} onChange={(e) => setF("proxyHost", e.target.value)} /></label>
+                  <input disabled={readOnly} className={input} value={form.proxyHost} onChange={(e) => setF("proxyHost", e.target.value)} /></label>
                 <label className={fieldCls}>Proxy Port
-                  <input className={input} inputMode="numeric" value={form.proxyPort} onChange={(e) => setF("proxyPort", e.target.value)} /></label>
+                  <input disabled={readOnly} className={input} inputMode="numeric" value={form.proxyPort} onChange={(e) => setF("proxyPort", e.target.value)} /></label>
                 <label className={fieldCls}>Proxy Username
-                  <input className={input} value={form.proxyUser} onChange={(e) => setF("proxyUser", e.target.value)} autoComplete="off" /></label>
+                  <input disabled={readOnly} className={input} value={form.proxyUser} onChange={(e) => setF("proxyUser", e.target.value)} autoComplete="off" /></label>
                 <label className={fieldCls}>Proxy Password <span className="font-normal text-gray-500">(เว้นว่าง = ไม่เปลี่ยน)</span>
-                  <input className={input} type="password" value={pw.proxyPassword} onChange={(e) => { setSaved(false); setPw({ ...pw, proxyPassword: e.target.value }) }} autoComplete="new-password"
+                  <input disabled={readOnly} className={input} type="password" value={pw.proxyPassword} onChange={(e) => { setSaved(false); setPw({ ...pw, proxyPassword: e.target.value }) }} autoComplete="new-password"
                     placeholder={form.hasProxyPassword ? KEEP_PW : "Not Set"} /></label>
               </>
             )}
           </fieldset>
 
-          <div className="flex justify-end gap-2 border-t border-gray-200 pt-4"><button type="submit" disabled={busy || !heapOk || !!busyReason} className={`btn-primary px-4 py-2 text-sm`}>
-            {busy ? "Saving…" : "Save"}</button></div>
+          {!readOnly && <div className="flex justify-end gap-2 border-t border-gray-200 pt-4"><button type="submit" disabled={busy || !heapOk || !!busyReason} className={`btn-primary px-4 py-2 text-sm`}>
+            {busy ? "Saving…" : "Save"}</button></div>}
         </form>
       ) : (
         <div className="space-y-2">
@@ -201,20 +205,20 @@ export function ConfigTab({ midName, busyReason = null, canRestart, onRestart }:
               <option value="config.xml">config.xml</option>
               <option value="wrapper-override.conf">wrapper-override.conf</option>
             </select>
-            <button type="button" disabled={busy || !!busyReason}
+            {!readOnly && <button type="button" disabled={busy || !!busyReason}
               onClick={() => void put({ file: rawFile, content: drafts[rawFile], baseHash: data.files[rawFile].hash })}
-              className={`btn-primary px-4 py-2 text-sm`}>{busy ? "Saving…" : "Save"}</button>
+              className={`btn-primary px-4 py-2 text-sm`}>{busy ? "Saving…" : "Save"}</button>}
           </div>
           {rawFile === "config.xml" && <p className="text-xs text-gray-500">ค่า password แสดงเป็น ******** — ถ้าไม่แก้ ระบบจะคงค่าเดิมในไฟล์ไว้</p>}
           <div className="h-96 overflow-hidden rounded-lg border border-gray-300">
             <MonacoEditor theme={dark ? "vs-dark" : "vs"} height="100%" language={LANG[rawFile]} path={`${midName}/${rawFile}`} value={drafts[rawFile]}
               loading={EDITOR_LOADING}
-              onChange={(v) => { setSaved(false); setDrafts((d) => ({ ...d, [rawFile]: v ?? "" })) }} options={{ minimap: { enabled: false }, scrollBeyondLastLine: false }} />
+              onChange={(v) => { setSaved(false); setDrafts((d) => ({ ...d, [rawFile]: v ?? "" })) }} options={{ minimap: { enabled: false }, scrollBeyondLastLine: false, readOnly }} />
           </div>
         </div>
       )}
 
-      <section aria-label="Backup History" className="border-t border-gray-200 pt-4">
+      {!readOnly && <section aria-label="Backup History" className="border-t border-gray-200 pt-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-gray-900">Backup History</h3>
         </div>
@@ -248,7 +252,7 @@ export function ConfigTab({ midName, busyReason = null, canRestart, onRestart }:
               className={`${btn} border-red-300 text-red-700 hover:bg-red-50`}>Roll Back</button>
           </div>
         )}
-      </section>
+      </section>}
 
       {confirmRollback && selected && (
         <ConfirmDialog title="Roll Back File?" danger busy={busy} confirmLabel="Roll Back"

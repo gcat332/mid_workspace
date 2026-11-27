@@ -11,6 +11,8 @@ type Props = {
   mids: MidView[]
   onImport: () => void
   onCreate: () => void
+  /** Admins only: members cannot import or create MID servers (the API refuses both). */
+  canManage: boolean
 }
 
 const segCls = "flex min-w-0 grow flex-col justify-center bg-white px-4 py-2 dark:bg-neutral-800"
@@ -18,7 +20,7 @@ const labelCls = "text-xs font-medium text-gray-600"
 const valueCls = "text-sm font-semibold text-gray-900"
 
 // Dashboard toolbar under the app chrome: one stats card (hairline-divided segments) on the left, Import and create on the right.
-export function DashboardToolbar({ host, mids, onImport, onCreate }: Props) {
+export function DashboardToolbar({ host, mids, onImport, onCreate, canManage }: Props) {
   const q = host ? quotaView(host.quotaUsed, host.maxRunning) : null
   const midRam = mids.reduce((s, m) => s + (m.status.memoryBytes ?? 0), 0)
   const lowRam = host !== null && host.availableBytes < GIB
@@ -69,7 +71,7 @@ export function DashboardToolbar({ host, mids, onImport, onCreate }: Props) {
           )}
         </div>
       )}
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      {canManage && <div className="ml-auto flex flex-wrap items-center gap-2">
         <button type="button" onClick={onImport} className={ghostBtnCls}>
           Import MID Server
         </button>
@@ -77,7 +79,7 @@ export function DashboardToolbar({ host, mids, onImport, onCreate }: Props) {
           <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
           New MID Server
         </button>
-      </div>
+      </div>}
     </div>
   )
 }

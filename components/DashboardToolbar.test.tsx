@@ -15,7 +15,7 @@ const mid = { name: "m1", status: { state: "running", pid: 1, memoryBytes: 1 * G
 
 describe("DashboardToolbar strip", () => {
   it("has Running, Memory (with a meter), Disk Free and Storage segments", () => {
-    render(<DashboardToolbar host={host} mids={[mid]} onImport={() => {}} onCreate={() => {}} />)
+    render(<DashboardToolbar host={host} mids={[mid]} onImport={() => {}} onCreate={() => {}} canManage />)
     const strip = screen.getByRole("group", { name: "Host Stats" })
     for (const l of ["Running", "Memory", "Disk Free", "Storage"]) expect(strip.textContent).toContain(l)
     expect(strip.textContent).toContain("1 / 4")
@@ -28,7 +28,22 @@ describe("DashboardToolbar strip", () => {
   })
 
   it("shows the Low RAM pill under 1 GB free", () => {
-    render(<DashboardToolbar host={{ ...host, availableBytes: GB / 2 }} mids={[]} onImport={() => {}} onCreate={() => {}} />)
+    render(<DashboardToolbar host={{ ...host, availableBytes: GB / 2 }} mids={[]} onImport={() => {}} onCreate={() => {}} canManage />)
     expect(screen.getByText("Low RAM")).toBeTruthy()
+  })
+})
+
+describe("DashboardToolbar canManage", () => {
+  it("hides Import and New MID Server for members", () => {
+    render(<DashboardToolbar host={host} mids={[mid]} onImport={() => {}} onCreate={() => {}} canManage={false} />)
+    expect(screen.queryByRole("button", { name: "Import MID Server" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "New MID Server" })).toBeNull()
+    expect(screen.getByRole("group", { name: "Host Stats" })).toBeTruthy()
+  })
+
+  it("shows both for admins", () => {
+    render(<DashboardToolbar host={host} mids={[mid]} onImport={() => {}} onCreate={() => {}} canManage />)
+    expect(screen.getByRole("button", { name: "Import MID Server" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New MID Server" })).toBeTruthy()
   })
 })

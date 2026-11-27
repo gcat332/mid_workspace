@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/" }))
 vi.mock("./JobProgress", () => ({
   JobProgress: (p: { jobId: string; onClose: () => void }) => <div data-testid="job-progress">{p.jobId}<button onClick={p.onClose}>close-progress</button></div>,
 }))
-vi.mock("./ConfigTab", () => ({ ConfigTab: (p: { busyReason?: string | null }) => <div data-testid="config-tab">{String(p.busyReason)}</div> }))
+vi.mock("./ConfigTab", () => ({ ConfigTab: (p: { busyReason?: string | null; readOnly: boolean }) => <div data-testid="config-tab" data-readonly={String(p.readOnly)}>{String(p.busyReason)}</div> }))
 vi.mock("./FilesTab", () => ({ FilesTab: (p: { busyReason?: string | null }) => <div data-testid="files-tab">{String(p.busyReason)}</div> }))
 
 import { MidPanel } from "./MidPanel"
@@ -26,6 +26,32 @@ const item = (name: string) => { openMenu(); return screen.getByRole("menuitem",
 type Extra = { jobOwnedElsewhere?: boolean; optimisticBusy?: boolean }
 const panel = (mid: MidView, isAdmin = true, onUninstall = vi.fn(), extra: Extra = {}) =>
   render(<MidPanel userId="u1" mid={mid} host={host} isAdmin={isAdmin} onChanged={() => {}} onUninstall={onUninstall} {...extra} />)
+
+describe("MidPanel member view", () => {
+  const up = () => mk({ status: { state: "running", pid: 1, memoryBytes: null, since: null } })
+
+  it("member: no Repair Permissions, lifecycle buttons still enabled, config tab read-only", () => {
+    panel(up(), false)
+    expect(btn("Stop").disabled).toBe(false)
+    expect(btn("Restart").disabled).toBe(false)
+    openMenu()
+    expect(screen.queryByRole("menuitem", { name: "Repair Permissions" })).toBeNull()
+    fireEvent.click(screen.getByRole("tab", { name: "Configuration" }))
+    expect(screen.getByTestId("config-tab").getAttribute("data-readonly")).toBe("true")
+  })
+
+  it("member: Start enabled on a stopped MID", () => {
+    panel(mk(), false)
+    expect(btn("Start").disabled).toBe(false)
+  })
+
+  it("admin: Repair Permissions present, config tab editable", () => {
+    panel(up(), true)
+    expect(item("Repair Permissions")).toBeTruthy()
+    fireEvent.click(screen.getByRole("tab", { name: "Configuration" }))
+    expect(screen.getByTestId("config-tab").getAttribute("data-readonly")).toBe("false")
+  })
+})
 
 describe("MidPanel lifecycle", () => {
   it("idle admin: Start and Uninstall enabled, no job panel", () => {
@@ -223,7 +249,7 @@ describe("MidPanel header (option A)", () => {
 
   it("an all-disabled menu still takes focus, arrows/Home/End move, Tab closes, activating a disabled item does nothing", () => {
     const onUninstall = vi.fn()
-    panel(mk(), false, onUninstall, { optimisticBusy: true })
+    panel(mk(), true, onUninstall, { optimisticBusy: true })
     openMenu()
     const items = screen.getAllByRole("menuitem")
     expect(items.every((i) => i.getAttribute("aria-disabled") === "true")).toBe(true)

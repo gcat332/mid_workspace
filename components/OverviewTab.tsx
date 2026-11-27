@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AgentAccessSwitch } from "./AgentAccessSwitch"
+import { NEED_ADMIN } from "@/lib/ui/messages"
 import { safeHttpUrl } from "@/lib/ui/api"
 import { instanceRecordUrl } from "@/lib/ui/record-link"
 import { jobKindLabel, jobStatusLabel } from "@/lib/ui/stages"
@@ -31,9 +32,11 @@ type Props = {
   /** why the AgentHub switch cannot change now (MidPanel's busyReason) */
   busyReason?: string | null
   onChanged?: () => void
+  /** Members see the AgentHub switch disabled (the API refuses the change). */
+  isAdmin: boolean
 }
 
-export function OverviewTab({ mid, jobShown = false, busyReason = null, onChanged = () => {} }: Props) {
+export function OverviewTab({ mid, jobShown = false, busyReason = null, onChanged = () => {}, isAdmin }: Props) {
   const pathname = usePathname()
   const url = safeHttpUrl(mid.instanceUrl)
   const recordUrl = instanceRecordUrl(mid.instanceUrl, mid.midName)
@@ -48,7 +51,7 @@ export function OverviewTab({ mid, jobShown = false, busyReason = null, onChange
         <Tile label="Version" mono>{mid.version || "Unknown"}</Tile>
         <div data-testid="overview-tile" className="min-w-0 rounded-[10px] border border-gray-200 bg-gray-50 px-3.5 py-3">
           <div data-tile-label className="mb-1.5 text-xs font-medium text-gray-600">AgentHub Access</div>
-          <AgentAccessSwitch midName={mid.name} enabled={mid.agentAccess ?? false} disabledReason={busyReason} onChanged={onChanged} />
+          <AgentAccessSwitch midName={mid.name} enabled={mid.agentAccess ?? false} disabledReason={!isAdmin ? NEED_ADMIN : busyReason} onChanged={onChanged} />
         </div>
       </div>
       <dl>

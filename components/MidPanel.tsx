@@ -8,6 +8,7 @@ import { FilesTab } from "./FilesTab"
 import { LogTab } from "./LogTab"
 import { JobProgress } from "./JobProgress"
 import { OverviewTab } from "./OverviewTab"
+import { NEED_ADMIN } from "@/lib/ui/messages"
 import { apiFetch } from "@/lib/ui/api"
 import { MidActionsMenu } from "./MidActionsMenu"
 import { StatusPill } from "@/components/StatusPill"
@@ -31,7 +32,6 @@ const HOST_UNKNOWN = "อ่านสถานะเครื่องไม่�
 const NOT_YET = "Upgrade ยังไม่เปิดให้ใช้ในเวอร์ชันนี้"
 const JOB_BUSY = "มีงานกำลังทำอยู่"
 const JOB_FAILED = "งานล้มเหลว — ลองใหม่หรือยกเลิกด้านล่าง"
-const NEED_ADMIN = "ต้องเป็น Admin"
 const UNINSTALL_STATE = "ลบได้เฉพาะ MID ที่ติดตั้งเสร็จหรือมีปัญหา"
 const RESTART_WHEN_UP = "Restart ใช้ได้เมื่อ MID กำลังรัน (ตอนนี้ใช้ Start แทน)"
 const hdrBtn = "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
@@ -168,8 +168,8 @@ export function MidPanel({ mid, host, isAdmin, userId, onChanged, onUninstall, j
             </button>
           )}
           <MidActionsMenu items={[
-            { label: fixing ? "Repairing…" : "Repair Permissions", onSelect: () => void fixOwnership(), disabled: fixing || !!busyReason,
-              reason: busyReason ?? "ให้ไฟล์ทั้งหมดของ MID เป็นของ midsvc:midhub และกลุ่มแก้ไขได้ (ใช้เมื่อแก้ไฟล์ไม่ได้เพราะสิทธิ์)" },
+            ...(isAdmin ? [{ label: fixing ? "Repairing…" : "Repair Permissions", onSelect: () => void fixOwnership(), disabled: fixing || !!busyReason,
+              reason: busyReason ?? "ให้ไฟล์ทั้งหมดของ MID เป็นของ midsvc:midhub และกลุ่มแก้ไขได้ (ใช้เมื่อแก้ไฟล์ไม่ได้เพราะสิทธิ์)" }] : []),
             { label: "Upgrade", onSelect: () => {}, disabled: true, reason: NOT_YET },
             { label: "Uninstall", onSelect: () => onUninstall(mid), disabled: uninstallReason !== null, reason: uninstallReason, danger: true },
           ]} />
@@ -203,8 +203,8 @@ export function MidPanel({ mid, host, isAdmin, userId, onChanged, onUninstall, j
         ))}
       </div>
       <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`} className="pt-4">
-        {tab === "overview" && <OverviewTab mid={mid} jobShown={showJob} busyReason={busyReason} onChanged={onChanged} />}
-        {tab === "config" && <ConfigTab midName={mid.name} busyReason={busyReason} canRestart={isUp && !transitional} onRestart={() => void send("restart", false)} />}
+        {tab === "overview" && <OverviewTab mid={mid} jobShown={showJob} busyReason={busyReason} onChanged={onChanged} isAdmin={isAdmin} />}
+        {tab === "config" && <ConfigTab midName={mid.name} readOnly={!isAdmin} busyReason={busyReason} canRestart={isUp && !transitional} onRestart={() => void send("restart", false)} />}
         {tab === "files" && <FilesTab midName={mid.name} busyReason={busyReason} onOpenConfig={() => selectTab("config")} />}
         {tab === "logs" && <LogTab midName={mid.name} />}
       </div>

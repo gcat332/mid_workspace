@@ -16,7 +16,7 @@ const mid: MidView = {
 
 describe("OverviewTab", () => {
   it("shows four tiles with the switch inside the AgentHub Access tile", () => {
-    render(<OverviewTab mid={mid} />)
+    render(<OverviewTab mid={mid} isAdmin />)
     const tiles = screen.getAllByTestId("overview-tile")
     expect(tiles.map((t) => t.querySelector("[data-tile-label]")?.textContent)).toEqual(["Uptime", "Memory Usage", "Version", "AgentHub Access"])
     expect(within(tiles[3]).getByRole("switch", { name: "AgentHub Access" })).toBeTruthy()
@@ -26,7 +26,7 @@ describe("OverviewTab", () => {
   })
 
   it("keeps the definition list rows; Instance, MID Server Name and Service are mono", () => {
-    const { container } = render(<OverviewTab mid={mid} />)
+    const { container } = render(<OverviewTab mid={mid} isAdmin />)
     const dd = (label: string) => [...container.querySelectorAll("dt")].find((d) => d.textContent === label)!.nextElementSibling as HTMLElement
     expect(dd("Instance").className).toContain("font-mono")
     expect(dd("MID Server Name").className).toContain("font-mono")
@@ -36,7 +36,18 @@ describe("OverviewTab", () => {
   })
 
   it("shows a dash for uptime when not running", () => {
-    render(<OverviewTab mid={{ ...mid, status: { ...mid.status, state: "stopped" } }} />)
+    render(<OverviewTab mid={{ ...mid, status: { ...mid.status, state: "stopped" } }} isAdmin />)
     expect(screen.getAllByTestId("overview-tile")[0].textContent).toContain("-")
+  })
+
+  it("disables the AgentHub Access switch for members with the admin-only reason", () => {
+    render(<OverviewTab mid={mid} isAdmin={false} />)
+    expect((screen.getByRole("switch", { name: "AgentHub Access" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText("ต้องเป็น Admin")).toBeTruthy()
+  })
+
+  it("keeps the switch enabled for admins", () => {
+    render(<OverviewTab mid={mid} isAdmin />)
+    expect((screen.getByRole("switch", { name: "AgentHub Access" }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
