@@ -6,10 +6,10 @@ export type ParseResult = { ok: true; lines: string[] } | { ok: false; lineNo: n
 
 const NAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
 const NAME = "[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
-const SPEC = "(?:===|==|!=|~=|>=|<=|<|>)\\s*[A-Za-z0-9.*+!_-]+"
-const MARKER = "[A-Za-z0-9_.\\s'\"<>=!~(),-]+"
-const REQ_RE = new RegExp(`^${NAME}(?:\\s*\\[\\s*${NAME}(?:\\s*,\\s*${NAME})*\\s*\\])?(?:\\s*${SPEC}(?:\\s*,\\s*${SPEC})*)?(?:\\s*;\\s*${MARKER})?$`)
-const HASH_RE = /\s+--hash=sha256:([0-9a-fA-F]{64})/g
+const SPEC = "(?:===|==|!=|~=|>=|<=|<|>)[ \\t]*[A-Za-z0-9.*+!_-]+"
+const MARKER = "[A-Za-z0-9_. \\t'\"<>=!~(),-]+"
+const REQ_RE = new RegExp(`^${NAME}(?:[ \\t]*\\[[ \\t]*${NAME}(?:[ \\t]*,[ \\t]*${NAME})*[ \\t]*\\])?(?:[ \\t]*${SPEC}(?:[ \\t]*,[ \\t]*${SPEC})*)?(?:[ \\t]*;[ \\t]*${MARKER})?$`)
+const HASH_RE = /[ \t]+--hash=sha256:([0-9a-fA-F]{64})(?=[ \t]|$)/g
 
 export function normalizeName(name: string): string {
   return name.toLowerCase().replace(/[-_.]+/g, "-")
@@ -24,7 +24,7 @@ export function isProtected(name: string): boolean {
 }
 
 function stripComment(line: string): string {
-  const m = /(^|\s)#/.exec(line)
+  const m = /(^|[ \t])#/.exec(line)
   return m ? line.slice(0, m.index) : line
 }
 
@@ -39,6 +39,7 @@ export function parseRequirements(text: string): ParseResult {
     while (logical.endsWith("\\") && i + 1 < physical.length) {
       logical = logical.slice(0, -1) + " " + physical[++i]
     }
+    if (/[^\x20-\x7E\t]/.test(logical)) return { ok: false, lineNo, line: logical, reason: "syntax" }
     const cleaned = stripComment(logical).trim()
     if (!cleaned) continue
 
@@ -48,7 +49,7 @@ export function parseRequirements(text: string): ParseResult {
       return ""
     }).trim()
 
-    if (rest.split(/\s+/).some((t) => t.startsWith("-"))) return { ok: false, lineNo, line: cleaned, reason: "option" }
+    if (rest.split(/[ \t]+/).some((t) => t.startsWith("-"))) return { ok: false, lineNo, line: cleaned, reason: "option" }
     if (!REQ_RE.test(rest)) return { ok: false, lineNo, line: cleaned, reason: "syntax" }
     lines.push(rest + hashes.map((h) => ` --hash=sha256:${h}`).join(""))
   }

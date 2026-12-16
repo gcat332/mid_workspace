@@ -34,6 +34,13 @@ describe("parseRequirements", () => {
   ])("refuses %s (%s)", (line, reason) => {
     expect(parseRequirements(`ok\n${line}\n`)).toEqual({ ok: false, lineNo: 2, line, reason })
   })
+  it.each([["U+00A0", "pkg;\u00A0python_version < '3'"], ["U+2028", "pkg\u2028other"], ["lone CR", "pkg; a\rb"]])("refuses %s as syntax", (_n, line) => {
+    expect(parseRequirements(`ok\n${line}\n`)).toMatchObject({ ok: false, lineNo: 2, reason: "syntax" })
+  })
+  it("refuses a hash with more than 64 hex digits", () => {
+    expect(parseRequirements(`pkg --hash=sha256:${H}a`)).toMatchObject({ ok: false, reason: "option" })
+    expect(parseRequirements(`pkg --hash=sha256:${H}==1.0`)).toMatchObject({ ok: false, reason: "option" })
+  })
   it("refuses empty and oversized input", () => {
     expect(parseRequirements("# only a comment\n")).toMatchObject({ ok: false, reason: "empty" })
     expect(parseRequirements("a\n".repeat(40000))).toMatchObject({ ok: false, reason: "too_large" })
