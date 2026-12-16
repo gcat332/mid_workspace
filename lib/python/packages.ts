@@ -77,6 +77,7 @@ export async function listInstalled(venv: string): Promise<{ ready: boolean; pyt
   const ready = await exists(path.join(venv, "bin", "pip"))
   const python = await readPython(venv)
   const packages: InstalledPackage[] = []
+  if (!(await subdirs(venv)).includes("lib")) return { ready, python, packages }
   for (const lib of (await subdirs(path.join(venv, "lib"))).filter((d) => d.startsWith("python3"))) {
     const libDir = path.join(venv, "lib", lib)
     if (!(await subdirs(libDir)).includes("site-packages")) continue

@@ -66,6 +66,13 @@ describe("packages", () => {
       await symlink(other, path.join(venv, "lib/python3.12/site-packages"))
       expect((await listInstalled(venv)).packages).toEqual([])
     })
+    it("ignores a symlinked lib dir", async () => {
+      const other = path.join(venv, "elsewhere")
+      await mkdir(path.join(other, "python3.12/site-packages/x-1.dist-info"), { recursive: true })
+      await writeFile(path.join(other, "python3.12/site-packages/x-1.dist-info/METADATA"), "Name: x\nVersion: 1\n")
+      await symlink(other, path.join(venv, "lib"))
+      expect((await listInstalled(venv)).packages).toEqual([])
+    })
     it("does not hang on a FIFO METADATA", async (ctx) => {
       await dist("f-1.dist-info", "", null)
       try {
