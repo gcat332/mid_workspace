@@ -8,6 +8,7 @@ export function NavLinks({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname()
   const links = [
     { href: "/", label: "Dashboard", active: pathname === "/" },
+    { href: "/python", label: "Python", active: pathname.startsWith("/python") },
     ...(isAdmin ? [{ href: "/admin/users", label: "Admin", active: pathname.startsWith("/admin") }] : []),
   ]
   return (

@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react"
+
+const api = vi.hoisted(() => ({ apiFetch: vi.fn() }))
+vi.mock("@/lib/ui/api", () => ({ API_BASE: "/midhub/api", apiFetch: api.apiFetch }))
+vi.mock("./AppChrome", () => ({ AppChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
+
+import { PythonPackages } from "./PythonPackages"
+
+afterEach(() => { cleanup(); api.apiFetch.mockReset() })
+
+const json = (body: unknown, status = 200) => Response.json(body, { status })
+const change = (status: string, extra: object = {}) => ({
+  id: "c1", action: "install", status, error: null, step: 1, steps: 2, email: "a@b.c",
+  createdAt: "2026-12-16T00:00:00Z", finishedAt: null, log: "Collecting requests", ...extra,
+})
+const state = (extra: object = {}) => ({
+  ready: true, python: "3.12.3", venv: "/opt/midhub/python",
+  packages: [{ name: "pip", version: "24.0" }, { name: "requests", version: "2.31.0" }],
+  running: null, last: null, canRestore: true, ...extra,
+})
+
+describe("PythonPackages", () => {
+  it("member sees packages but no admin controls", async () => {
+    api.apiFetch.mockResolvedValue(json(state()))
+    render(<PythonPackages email="m@x" role="member" />)
+    await screen.findByText("requests")
+    expect(screen.queryByText("Install")).toBeNull()
+    expect(screen.queryByText("Uninstall")).toBeNull()
+    expect(screen.queryByText("Restore Previous")).toBeNull()
+  })
+
+  it("admin installs and polls until the change finishes", async () => {
+    let listCalls = 0
+    api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/python/changes" && init?.method === "POST") return json(change("running"), 202)
+      if (path === "/python/changes/c1") return json(change("succeeded", { step: 2 }))
+      if (path === "/python") { listCalls++; return json(state()) }
+      throw new Error(path)
+    })
+    render(<PythonPackages email="a@x" role="admin" />)
+    await screen.findByText("requests")
+    fireEvent.change(screen.getByLabelText("Packages"), { target: { value: "requests" } })
+    fireEvent.click(screen.getByRole("button", { name: "Install" }))
+    await waitFor(() => expect(api.apiFetch).toHaveBeenCalledWith("/python/changes", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ action: "install", requirements: "requests" }),
+    })))
+    await waitFor(() => expect(listCalls).toBe(2), { timeout: 5000 })
+    expect(api.apiFetch.mock.calls.some((c) => c[0] === "/python/changes/c1")).toBe(true)
+  })
+
+  it("shows the not-set-up message", async () => {
+    api.apiFetch.mockResolvedValue(json(state({ ready: false, python: null, packages: [] })))
+    render(<PythonPackages email="a@x" role="admin" />)
+    expect(await screen.findByText(/sudo deploy\/install\.sh/)).toBeTruthy()
+    expect(screen.queryByText("Package")).toBeNull()
+  })
+
+  it("resumes polling a running change on load", async () => {
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === "/python") return json(state({ running: change("running") }))
+      return json(change("running"))
+    })
+    render(<PythonPackages email="m@x" role="member" />)
+    await waitFor(() => expect(api.apiFetch.mock.calls.some((c) => c[0] === "/python/changes/c1")).toBe(true), { timeout: 5000 })
+    expect(screen.getByText(/Collecting requests/)).toBeTruthy()
+  })
+
+  it("never offers Uninstall for pip", async () => {
+    api.apiFetch.mockResolvedValue(json(state()))
+    render(<PythonPackages email="a@x" role="admin" />)
+    await screen.findByText("requests")
+    const pipRow = screen.getByText("pip").closest("tr")!
+    expect(pipRow.textContent).toContain("Upgrade")
+    expect(pipRow.textContent).not.toContain("Uninstall")
+    expect(screen.getByText("requests").closest("tr")!.textContent).toContain("Uninstall")
+  })
+})

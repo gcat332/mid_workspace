@@ -20,6 +20,10 @@ const ACTION_LABELS: Record<string, string> = {
   "file.move": "Move File",
   "file.delete": "Delete File",
   "file.mkdir": "New Folder",
+  "python.install": "Install Python Package",
+  "python.upgrade": "Upgrade Python Package",
+  "python.uninstall": "Uninstall Python Package",
+  "python.restore": "Restore Python Packages",
   "auth.login": "Sign In (AgentHub)",
   "auth.denied": "Access Denied",
   // Written by the proxy's re-verify when AgentHub's role no longer matches the stored one (detail: from, to).

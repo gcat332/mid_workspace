@@ -23,6 +23,16 @@ Friendly titles for each major/minor line, shown next to the version on the
 - v0.5 — Shared Access
 - v0.5.0 — Member Role
 - v0.5.1 — Agent for Users
+- v0.6 — Python
+- v0.6.0 — Shared Python
+
+## v0.6.0 — `[feature]`
+
+**MIDs can use Python with any library.**
+
+- A shared Python environment is available to every MID as `python3` after a MID restart
+- Admins install, upgrade, uninstall and restore packages on the Python page; members can see the list
+- System libraries (Ubuntu) stay available to MIDs
 
 ## v0.5.1 — `[feature]`
 
