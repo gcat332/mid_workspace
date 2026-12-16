@@ -76,4 +76,44 @@ describe("PythonPackages", () => {
     expect(pipRow.textContent).not.toContain("Uninstall")
     expect(screen.getByText("requests").closest("tr")!.textContent).toContain("Uninstall")
   })
+
+  it("keeps polling after a transient fetch failure and ends not running", async () => {
+    let polls = 0, listCalls = 0
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === "/python") { listCalls++; return json(state(listCalls === 1 ? { running: change("running") } : {})) }
+      polls++
+      if (polls === 1) throw new Error("network")
+      return json(change("succeeded", { step: 2 }))
+    })
+    render(<PythonPackages email="a@x" role="admin" />)
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy(), { timeout: 5000 })
+    await waitFor(() => expect(listCalls).toBe(2), { timeout: 8000 })
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.getByRole("button", { name: "Install" })).toBeTruthy()
+    expect((screen.getAllByRole("button", { name: "Upgrade" })[0] as HTMLButtonElement).disabled).toBe(false)
+  }, 15000)
+
+  it("shows a 409 from the POST and closes the confirm dialog", async () => {
+    api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/python/changes" && init?.method === "POST") return json({ code: "python_busy", message: "มีงานกำลังทำอยู่" }, 409)
+      return json(state())
+    })
+    render(<PythonPackages email="a@x" role="admin" />)
+    await screen.findByText("requests")
+    fireEvent.click(screen.getAllByRole("button", { name: "Upgrade" })[1])
+    fireEvent.click(screen.getAllByRole("button", { name: "Upgrade" }).at(-1)!)
+    expect(await screen.findByText("มีงานกำลังทำอยู่")).toBeTruthy()
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("shows an error when the restore preview fetch rejects", async () => {
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === "/python/restore-preview") throw new Error("network")
+      return json(state())
+    })
+    render(<PythonPackages email="a@x" role="admin" />)
+    await screen.findByText("requests")
+    fireEvent.click(screen.getByRole("button", { name: "Restore Previous" }))
+    expect(await screen.findByRole("alert")).toBeTruthy()
+  })
 })

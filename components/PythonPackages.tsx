@@ -22,6 +22,7 @@ type Confirm =
   | { kind: "restore"; install: string[]; uninstall: string[] }
 
 const POLL_MS = 2000
+const CONN_ERR: ApiError = { message: "ติดต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง" }
 const MAX_UPLOAD = 64 * 1024
 const rowBtn = "text-sm text-blue-700 hover:underline disabled:opacity-50"
 
@@ -46,21 +47,30 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
   }, [])
 
   const poll = useCallback((id: string) => {
+    if (timer.current) clearTimeout(timer.current)
+    let fails = 0
     const tick = () => {
-    timer.current = setTimeout(async () => {
-      try {
-        const res = await apiFetch(`/python/changes/${encodeURIComponent(id)}`)
-        if (!alive.current) return
-        if (!res.ok) { setError(await readApiError(res)); return }
-        const c = (await res.json()) as ChangeView
-        if (!alive.current) return
-        setChange(c)
-        if (c.status === "running") tick()
-        else await load()
-      } catch {
-        if (alive.current) setError({ message: "ติดต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง" })
-      }
-    }, POLL_MS)
+      const delay = fails === 0 ? POLL_MS : Math.min(POLL_MS * (fails + 1), 10000)
+      timer.current = setTimeout(async () => {
+        try {
+          const res = await apiFetch(`/python/changes/${encodeURIComponent(id)}`)
+          if (!alive.current) return
+          if (res.status === 404) { setError(await readApiError(res)); await load(); return }
+          if (!res.ok) { fails++; setError(await readApiError(res)); tick(); return }
+          const c = (await res.json()) as ChangeView
+          if (!alive.current) return
+          fails = 0
+          setError(null)
+          setChange(c)
+          if (c.status === "running") tick()
+          else await load()
+        } catch {
+          if (!alive.current) return
+          fails++
+          setError(CONN_ERR)
+          tick()
+        }
+      }, delay)
     }
     tick()
   }, [load])
@@ -72,7 +82,7 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
       if (!s) return
       setChange(s.running ?? s.last)
       if (s.running) poll(s.running.id)
-    }).catch(() => setError({ message: "ติดต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง" }))
+    }).catch(() => setError(CONN_ERR))
     return () => { alive.current = false; if (timer.current) clearTimeout(timer.current) }
   }, [load, poll])
 
@@ -82,21 +92,25 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
       const res = await apiFetch("/python/changes", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       })
-      if (!res.ok) { setError(await readApiError(res)); return }
+      if (!res.ok) { setError(await readApiError(res)); setConfirm(null); return }
       const c = (await res.json()) as ChangeView
       setChange(c)
       setConfirm(null)
       setText("")
       poll(c.id)
+    } catch {
+      setError(CONN_ERR); setConfirm(null)
     } finally { setBusy(false) }
   }
 
   const openRestore = async () => {
     setError(null)
-    const res = await apiFetch("/python/restore-preview")
-    if (!res.ok) { setError(await readApiError(res)); return }
-    const p = (await res.json()) as { install: string[]; uninstall: string[] }
-    setConfirm({ kind: "restore", install: p.install, uninstall: p.uninstall })
+    try {
+      const res = await apiFetch("/python/restore-preview")
+      if (!res.ok) { setError(await readApiError(res)); return }
+      const p = (await res.json()) as { install: string[]; uninstall: string[] }
+      setConfirm({ kind: "restore", install: p.install, uninstall: p.uninstall })
+    } catch { setError(CONN_ERR) }
   }
 
   const onFile = async (f: File | undefined) => {
