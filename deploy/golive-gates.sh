@@ -292,9 +292,19 @@ else no "$ROOT_DIR/python/bin/python3 as midsvc printed '${py_prefix:-nothing}' 
 py_owner=$(stat -c %U "$ROOT_DIR/python" 2>/dev/null)
 if [ "$py_owner" = "midpy" ]; then ok "$ROOT_DIR/python is owned by midpy"
 else no "$ROOT_DIR/python is owned by '${py_owner:-nobody}' (expected midpy). Fix: re-run deploy/install.sh"; fi
+# Only `test -w` exit 1 means "not writable". runuser itself also exits 1 when it fails (unknown account, PAM), so
+# first prove runuser works for the account; any failure there, or any other exit of the test, must not pass.
 for u in midsvc "$APP_USER"; do
-  if runuser -u "$u" -- test -w "$ROOT_DIR/python" 2>/dev/null; then no "$u can write $ROOT_DIR/python (only midpy may). Fix: chown midpy:midpy and chmod 0755"
-  else ok "$u cannot write $ROOT_DIR/python"; fi
+  if ! runuser -u "$u" -- true 2>/dev/null; then
+    no "could not run a command as $u to check $ROOT_DIR/python (runuser failed). Fix: check the account $u exists, then re-run"
+    continue
+  fi
+  runuser -u "$u" -- test -w "$ROOT_DIR/python" 2>/dev/null; rc=$?
+  case $rc in
+    0) no "$u can write $ROOT_DIR/python (only midpy may). Fix: chown midpy:midpy and chmod 0755" ;;
+    1) ok "$u cannot write $ROOT_DIR/python" ;;
+    *) no "could not check whether $u can write $ROOT_DIR/python (exit $rc). Fix: check the account $u, then re-run" ;;
+  esac
 done
 if id -nG midpy 2>/dev/null | tr ' ' '\n' | grep -qx midhub; then no "midpy is in group midhub (it must not be). Fix: gpasswd -d midpy midhub"
 elif id midpy >/dev/null 2>&1; then ok "midpy is not in group midhub"
@@ -310,6 +320,7 @@ man "an AgentHub admin can open /midhub: sign in to AgentHub (/login) as an admi
 man "SSE through the domain: on https://$DOMAIN_HOST/midhub a MID's Log tab streams lines as they arrive and stays open past 2 minutes (AgentHub proxyTimeout >= 120 s; MidHub pings every 15 s)"
 man "F5 X-Forwarded-For: from outside, send 'X-Forwarded-For: 127.0.0.1' through https://$DOMAIN_HOST/midhub with a non-empty MidHub IP allowlist; it must be blocked. If it isn't, the F5 appends instead of replacing; ask network to make it overwrite"
 man "Python in a MID: after restarting a MID, run the MID command python3 -c \"import sys; print(sys.prefix)\"; it must print $ROOT_DIR/python"
+man "Python end to end: on the Python page install six -> succeeded and listed; Upgrade six and Uninstall six work; Restore Previous brings six back; Restore Previous again removes it"
 man "validate the spike MID in the instance: import/start the spike MID, confirm it shows Up and validated in the ServiceNow instance"
 
 # ── Summary ───────────────────────────────────────────────────────────────────

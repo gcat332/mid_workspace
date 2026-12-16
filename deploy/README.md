@@ -41,7 +41,7 @@ mode 0600, AgentHub's listener owner, and (Gate 14) the domain path straight at 
 `Host: dev-agenthub.mfec.co.th`: `/midhub/login` = 200 and every agent-path variant of section 10 refused (404, or 401/403 from MidHub; MANUAL
 "AgentHub proxy not deployed yet" while login and all variants are 404; FAIL on any 2xx, or on a redirect whose final
 status is 2xx). MANUAL: an AgentHub admin can open /midhub on both entries and save something,
-SSE streams through the domain, spike MID validated in the instance.
+SSE streams through the domain, Python in a MID and the Python page end to end (section 11), spike MID validated in the instance.
 
 ## 1. Build (as bsmmidhub, in APP_DIR)
 
@@ -429,3 +429,14 @@ Notes:
 - A deploy that restarts the helper does **not** stop a running pip: it is a separate unit.
 - `install.sh` needs `python3-venv` (`apt install python3-venv`) and fails early if it is missing.
 - Gate 15 in `deploy/golive-gates.sh` checks ownership, that `midsvc` and the app user cannot write the environment, and the drop-in.
+  MANUAL: on the Python page install `six` (succeeded and listed), Upgrade and Uninstall it, then Restore Previous brings it
+  back and Restore Previous again removes it.
+
+Inspecting and cleaning a pip run (each run is a transient unit `midhub-pip-<change id>-<step>.service`):
+
+    systemctl status 'midhub-pip-*'        # running or finished pip units, with their result
+    sudo systemctl reset-failed 'midhub-pip-*'   # forget failed units (MidHub also cleans up each run it finishes)
+    sudo ls -lt /opt/midhub/pyjobs         # <run>.log = pip output (newest 100 kept), <run>.req = requirements fed to pip
+
+A unit left `activating` keeps every new change refused as busy; `sudo systemctl stop midhub-pip-<run>.service` ends it
+(the change then shows as failed).

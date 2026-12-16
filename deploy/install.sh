@@ -78,11 +78,13 @@ install -d -m 0700 -o midpy -g midpy "$ROOT_DIR/python-cache"
 chown midpy:midpy "$ROOT_DIR/python-cache"; chmod 0700 "$ROOT_DIR/python-cache"
 install -d -m 0750 -o root -g "$APP_USER" "$ROOT_DIR/pyjobs"
 chown "root:$APP_USER" "$ROOT_DIR/pyjobs"; chmod 0750 "$ROOT_DIR/pyjobs"
-# Created once and never deleted or recreated by this script.
-if [[ ! -x "$ROOT_DIR/python/bin/python3" ]]; then
-  runuser -u midpy -- /usr/bin/python3 -m venv --system-site-packages "$ROOT_DIR/python"
-  runuser -u midpy -- env HOME="$ROOT_DIR/python-cache" "$ROOT_DIR/python/bin/pip" install \
-    --index-url https://pypi.org/simple --upgrade pip \
+# Never deleted or recreated by this script. Guarded on pip, not python3: if an earlier run's ensurepip failed
+# part-way, the next run repairs it (venv over an existing environment keeps its packages).
+# cd /: midpy cannot read this script's working directory (the app checkout).
+if [[ ! -x "$ROOT_DIR/python/bin/pip" ]]; then
+  (cd / && runuser -u midpy -- /usr/bin/python3 -m venv --system-site-packages "$ROOT_DIR/python")
+  (cd / && runuser -u midpy -- env HOME="$ROOT_DIR/python-cache" "$ROOT_DIR/python/bin/pip" install \
+    --index-url https://pypi.org/simple --upgrade pip) \
     || echo "WARNING: could not upgrade pip in $ROOT_DIR/python (PyPI unreachable?); the bundled pip stays" >&2
 fi
 # Drop-in for every midhub-mid-<name>.service: running MIDs pick it up at their next restart.
