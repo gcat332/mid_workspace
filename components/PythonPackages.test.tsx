@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react"
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock("@/lib/ui/api", () => ({ API_BASE: "/midhub/api", apiFetch: api.apiFetch }))
@@ -131,4 +131,28 @@ describe("PythonPackages", () => {
     await new Promise((r) => setTimeout(r, 2500))
     expect(polls).toBe(1)
   }, 15000)
+
+  it("polls a different running change found after a 404 reload", async () => {
+    vi.useFakeTimers()
+    try {
+      let listCalls = 0
+      const polled: string[] = []
+      api.apiFetch.mockImplementation(async (path: string) => {
+        if (path === "/python") {
+          listCalls++
+          return json(state(listCalls === 1 ? { running: change("running") } : listCalls === 2 ? { running: change("running", { id: "c2" }) } : {}))
+        }
+        polled.push(path)
+        if (path === "/python/changes/c1") return json({ code: "not_found", message: "ไม่พบรายการ" }, 404)
+        return json(change("succeeded", { id: "c2" }))
+      })
+      render(<PythonPackages email="a@x" role="admin" />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(2100) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(2100) })
+      expect(polled).toEqual(["/python/changes/c1", "/python/changes/c2"])
+      expect(listCalls).toBe(3)
+      expect((screen.getAllByRole("button", { name: "Upgrade" })[0] as HTMLButtonElement).disabled).toBe(false)
+    } finally { vi.useRealTimers() }
+  })
 })

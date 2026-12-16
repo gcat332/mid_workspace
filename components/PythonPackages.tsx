@@ -46,7 +46,8 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
     return s
   }, [])
 
-  const poll = useCallback((id: string) => {
+  const poll = useCallback((firstId: string): void => {
+    const start = (id: string): void => {
     if (timer.current) clearTimeout(timer.current)
     let fails = 0
     const tick = () => {
@@ -61,7 +62,10 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
             setError(err)
             try {
               const s = await load()
-              if (alive.current && s) setChange(s.running ?? s.last)
+              if (alive.current && s) {
+                setChange(s.running ?? s.last)
+                if (s.running) start(s.running.id)
+              }
             } catch { if (alive.current) setError(CONN_ERR) }
             return
           }
@@ -86,6 +90,8 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
       }, delay)
     }
     tick()
+    }
+    start(firstId)
   }, [load])
 
   useEffect(() => {
