@@ -320,7 +320,7 @@ man "an AgentHub admin can open /midhub: sign in to AgentHub (/login) as an admi
 man "SSE through the domain: on https://$DOMAIN_HOST/midhub a MID's Log tab streams lines as they arrive and stays open past 2 minutes (AgentHub proxyTimeout >= 120 s; MidHub pings every 15 s)"
 man "F5 X-Forwarded-For: from outside, send 'X-Forwarded-For: 127.0.0.1' through https://$DOMAIN_HOST/midhub with a non-empty MidHub IP allowlist; it must be blocked. If it isn't, the F5 appends instead of replacing; ask network to make it overwrite"
 man "Python in a MID: after restarting a MID, run the MID command python3 -c \"import sys; print(sys.prefix)\"; it must print $ROOT_DIR/python"
-man "Python end to end: on the Python page install six -> succeeded and listed; Upgrade six and Uninstall six work; Restore Previous brings six back; Restore Previous again removes it"
+man "Python end to end: on the Python page install tomli-w (not an Ubuntu system library) -> succeeded and listed; Upgrade tomli-w and Uninstall tomli-w work; Restore Previous brings tomli-w back; Restore Previous again removes it"
 man "validate the spike MID in the instance: import/start the spike MID, confirm it shows Up and validated in the ServiceNow instance"
 
 # ── Summary ───────────────────────────────────────────────────────────────────

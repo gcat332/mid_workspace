@@ -429,8 +429,9 @@ Notes:
 - A deploy that restarts the helper does **not** stop a running pip: it is a separate unit.
 - `install.sh` needs `python3-venv` (`apt install python3-venv`) and fails early if it is missing.
 - Gate 15 in `deploy/golive-gates.sh` checks ownership, that `midsvc` and the app user cannot write the environment, and the drop-in.
-  MANUAL: on the Python page install `six` (succeeded and listed), Upgrade and Uninstall it, then Restore Previous brings it
-  back and Restore Previous again removes it.
+  MANUAL: on the Python page install `tomli-w` (succeeded and listed), Upgrade and Uninstall it, then Restore Previous brings it
+  back and Restore Previous again removes it. Use a package Ubuntu does not ship: one that is already a system library
+  (e.g. `six`) reports "already satisfied", is not listed, and cannot be uninstalled.
 
 Inspecting and cleaning a pip run (each run is a transient unit `midhub-pip-<change id>-<step>.service`):
 
