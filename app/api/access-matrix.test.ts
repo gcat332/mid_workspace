@@ -79,6 +79,10 @@ const ACCESS: Record<string, Access> = {
   "mids/[name]/config/backups/[id] GET": "admin",
   "mids/[name]/config/backups/[id] POST": "admin",
   "packages GET": "admin",
+  "python GET": "member",
+  "python/changes POST": "admin",
+  "python/changes/[id] GET": "member",
+  "python/restore-preview GET": "admin",
 }
 
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const

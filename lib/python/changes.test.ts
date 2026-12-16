@@ -295,6 +295,19 @@ describe("runningChange / lastFinishedChange", () => {
   })
 })
 
+describe("runningChangeStale", () => {
+  it("reads the running row without calling the helper", async () => {
+    expect(await ch.runningChangeStale()).toBeNull()
+    const v = await ch.startChange(admin, inst)
+    h.calls.length = 0
+    expect(await ch.runningChangeStale()).toMatchObject({ id: v.id, status: "running" })
+    expect(h.calls).toHaveLength(0)
+    succeed()
+    await ch.advanceChange(v.id)
+    expect(await ch.runningChangeStale()).toBeNull()
+  })
+})
+
 describe("parseChangeInput", () => {
   it("parseChangeInput refuses pip uninstall and bad lines with the line number", () => {
     expect(() => ch.parseChangeInput({ action: "uninstall", names: ["PIP"] })).toThrow(expect.objectContaining({ code: "python_invalid" }))

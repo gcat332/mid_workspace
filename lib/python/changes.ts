@@ -287,6 +287,12 @@ export function runningChange(): Promise<ChangeView | null> {
   return locked(runningLocked)
 }
 
+/** The running change as stored, with no helper call and no advancing: for pages that must load while the helper is down. */
+export async function runningChangeStale(): Promise<ChangeView | null> {
+  const row = await prisma.pythonChange.findFirst({ where: { status: "running" }, orderBy: NEWEST_FIRST })
+  return row ? toView(row) : null
+}
+
 export async function lastFinishedChange(): Promise<ChangeView | null> {
   const row = await lastFinishedRow()
   return row ? toView(row) : null
