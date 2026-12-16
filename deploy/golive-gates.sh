@@ -20,6 +20,7 @@ HELPER_SERVICE="${HELPER_SERVICE:-bsm-midhub-helper}"
 PORT="${PORT:-3100}"
 SOCKET="${SOCKET:-/run/midhub/helper.sock}"
 HELPER_LIB="${HELPER_LIB:-/usr/local/lib/midhub-helper}"
+ROOT_DIR="${ROOT_DIR:-/opt/midhub}"
 ENV_FILE="${ENV_FILE:-$APP_DIR/.env.local}"
 # Caddy sites (from /etc/caddy/Caddyfile): internal-CA HTTPS by IP, and plain HTTP by name. Real browser traffic
 # for the domain does NOT use Caddy: the corporate F5 terminates TLS and sends it straight to AgentHub (:3000), whose
@@ -281,11 +282,34 @@ else
   done
 fi
 
+# ── Gate 15: shared Python environment for MIDs ───────────────────────────────
+# <root>/python is owned by midpy (the only pip account); the MID account and the app user must not be able
+# to write it, midpy must not be in group midhub, and the PATH drop-in must be attached to the MID units.
+hdr "Gate 15 — shared Python environment ($ROOT_DIR/python)"
+py_prefix=$(runuser -u midsvc -- "$ROOT_DIR/python/bin/python3" -c 'import sys; print(sys.prefix)' 2>/dev/null)
+if [ "$py_prefix" = "$ROOT_DIR/python" ]; then ok "midsvc runs $ROOT_DIR/python/bin/python3 (sys.prefix = $py_prefix)"
+else no "$ROOT_DIR/python/bin/python3 as midsvc printed '${py_prefix:-nothing}' (expected $ROOT_DIR/python). Fix: re-run deploy/install.sh"; fi
+py_owner=$(stat -c %U "$ROOT_DIR/python" 2>/dev/null)
+if [ "$py_owner" = "midpy" ]; then ok "$ROOT_DIR/python is owned by midpy"
+else no "$ROOT_DIR/python is owned by '${py_owner:-nobody}' (expected midpy). Fix: re-run deploy/install.sh"; fi
+for u in midsvc "$APP_USER"; do
+  if runuser -u "$u" -- test -w "$ROOT_DIR/python" 2>/dev/null; then no "$u can write $ROOT_DIR/python (only midpy may). Fix: chown midpy:midpy and chmod 0755"
+  else ok "$u cannot write $ROOT_DIR/python"; fi
+done
+if id -nG midpy 2>/dev/null | tr ' ' '\n' | grep -qx midhub; then no "midpy is in group midhub (it must not be). Fix: gpasswd -d midpy midhub"
+elif id midpy >/dev/null 2>&1; then ok "midpy is not in group midhub"
+else no "account midpy does not exist. Fix: re-run deploy/install.sh"; fi
+mid_unit=$(systemctl list-unit-files 'midhub-mid-*.service' --no-legend 2>/dev/null | awk '$1 != "midhub-mid-.service" && $1 ~ /^midhub-mid-.+\.service$/ { print $1; exit }')
+if [ -z "$mid_unit" ]; then man "no MID unit installed yet: check 'systemctl show -p DropInPaths midhub-mid-<name>.service' lists 10-python.conf once one exists"
+elif systemctl show -p DropInPaths "$mid_unit" 2>/dev/null | grep -q '10-python\.conf'; then ok "$mid_unit has the 10-python.conf drop-in"
+else no "$mid_unit does not list 10-python.conf in DropInPaths. Fix: re-run deploy/install.sh (it runs daemon-reload)"; fi
+
 # ── Manual gates ──────────────────────────────────────────────────────────────
 hdr "Manual gates"
 man "an AgentHub admin can open /midhub: sign in to AgentHub (/login) as an admin, open /midhub on https://10.4.150.142 and https://$DOMAIN_HOST (no second login), and save something there (a POST: CSRF check behind the proxy); a non-admin AgentHub account gets 'ไม่ใช่ admin ของ AgentHub'"
 man "SSE through the domain: on https://$DOMAIN_HOST/midhub a MID's Log tab streams lines as they arrive and stays open past 2 minutes (AgentHub proxyTimeout >= 120 s; MidHub pings every 15 s)"
 man "F5 X-Forwarded-For: from outside, send 'X-Forwarded-For: 127.0.0.1' through https://$DOMAIN_HOST/midhub with a non-empty MidHub IP allowlist; it must be blocked. If it isn't, the F5 appends instead of replacing; ask network to make it overwrite"
+man "Python in a MID: after restarting a MID, run the MID command python3 -c \"import sys; print(sys.prefix)\"; it must print $ROOT_DIR/python"
 man "validate the spike MID in the instance: import/start the spike MID, confirm it shows Up and validated in the ServiceNow instance"
 
 # ── Summary ───────────────────────────────────────────────────────────────────

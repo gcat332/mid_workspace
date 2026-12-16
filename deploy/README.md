@@ -407,3 +407,25 @@ MANUAL (F5 `X-Forwarded-For`): from outside, send `X-Forwarded-For: 127.0.0.1` t
 MidHub IP allowlist; it must be blocked. If it isn't, the F5 appends instead of replacing; ask network to make it
 overwrite.
 
+
+## 11. Python for MIDs
+
+MidHub gives every MID one shared Python environment, managed from the app (Python page) and installed from PyPI only.
+
+`deploy/install.sh` creates (idempotent, never deletes the environment):
+
+- the account `midpy` (`useradd -r -U -s /usr/sbin/nologin -d /nonexistent -M midpy`), deliberately **not** in group `midhub`;
+- `/opt/midhub/python` (`midpy:midpy`, 0755): a venv made with `--system-site-packages`;
+- `/opt/midhub/python-cache` (`midpy:midpy`, 0700): pip's HOME and cache;
+- `/opt/midhub/pyjobs` (`root:<app user>`, 0750): run files and logs of pip jobs;
+- the systemd drop-in `/etc/systemd/system/midhub-mid-.service.d/10-python.conf`, which puts `/opt/midhub/python/bin` first on
+  `PATH` (keeping `/snap/bin`) and sets `VIRTUAL_ENV` for every `midhub-mid-<name>.service`.
+
+Notes:
+
+- Running MIDs pick Python up at their **next restart** (the drop-in is read when the unit starts).
+- System libraries stay importable (`--system-site-packages`) and are updated by Ubuntu; MidHub lists and changes only packages inside the environment.
+- Packages come from `https://pypi.org/simple` only. pip always runs as `midpy`, in its own transient systemd unit.
+- A deploy that restarts the helper does **not** stop a running pip: it is a separate unit.
+- `install.sh` needs `python3-venv` (`apt install python3-venv`) and fails early if it is missing.
+- Gate 15 in `deploy/golive-gates.sh` checks ownership, that `midsvc` and the app user cannot write the environment, and the drop-in.

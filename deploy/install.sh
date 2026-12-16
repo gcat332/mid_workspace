@@ -40,6 +40,11 @@ as_app test -w "$APP_DIR/.next" || precheck_fail "$APP_USER cannot write $APP_DI
 as_app test -x /usr/bin/node || precheck_fail "$APP_USER cannot execute /usr/bin/node"
 as_app test -x "$APP_DIR/node_modules/.bin/prisma" || precheck_fail "$APP_USER cannot execute $APP_DIR/node_modules/.bin/prisma"
 
+# Shared Python environment for MIDs: venv creation and pip-as-midpy need these.
+[[ -x /usr/bin/python3 ]] || { echo "Missing /usr/bin/python3 - install it first (apt install python3 python3-venv)" >&2; exit 1; }
+[[ -x /usr/bin/systemd-run ]] || { echo "Missing /usr/bin/systemd-run (systemd) - cannot run pip in a transient unit" >&2; exit 1; }
+/usr/bin/python3 -c 'import venv, ensurepip' >/dev/null 2>&1 || { echo "python3 cannot create virtual environments (venv/ensurepip missing). Fix: apt install python3-venv" >&2; exit 1; }
+
 # Phase 2 install/clone jobs shell out to these (absolute paths, execFile).
 for bin in /usr/bin/unzip /usr/bin/zipinfo /usr/bin/tar; do
   [[ -x "$bin" ]] || { echo "Missing $bin - install it first (apt install unzip tar)" >&2; exit 1; }
@@ -60,6 +65,39 @@ for d in packages archive db jobs; do
   install -d -m 0750 -o "$APP_USER" -g "$APP_USER" "$ROOT_DIR/$d"
   chown "$APP_USER:$APP_USER" "$ROOT_DIR/$d"; chmod 0750 "$ROOT_DIR/$d"
 done
+
+# Shared Python environment for MIDs. midpy owns <root>/python and is the only account that runs pip;
+# it is NOT in group midhub, so neither midsvc nor the app user can modify the environment.
+if ! id midpy >/dev/null 2>&1; then
+  useradd -r -U -s /usr/sbin/nologin -d /nonexistent -M midpy
+  changed=1
+fi
+install -d -m 0755 -o midpy -g midpy "$ROOT_DIR/python"
+chown midpy:midpy "$ROOT_DIR/python"; chmod 0755 "$ROOT_DIR/python"
+install -d -m 0700 -o midpy -g midpy "$ROOT_DIR/python-cache"
+chown midpy:midpy "$ROOT_DIR/python-cache"; chmod 0700 "$ROOT_DIR/python-cache"
+install -d -m 0750 -o root -g "$APP_USER" "$ROOT_DIR/pyjobs"
+chown "root:$APP_USER" "$ROOT_DIR/pyjobs"; chmod 0750 "$ROOT_DIR/pyjobs"
+# Created once and never deleted or recreated by this script.
+if [[ ! -x "$ROOT_DIR/python/bin/python3" ]]; then
+  runuser -u midpy -- /usr/bin/python3 -m venv --system-site-packages "$ROOT_DIR/python"
+  runuser -u midpy -- env HOME="$ROOT_DIR/python-cache" "$ROOT_DIR/python/bin/pip" install \
+    --index-url https://pypi.org/simple --upgrade pip \
+    || echo "WARNING: could not upgrade pip in $ROOT_DIR/python (PyPI unreachable?); the bundled pip stays" >&2
+fi
+# Drop-in for every midhub-mid-<name>.service: running MIDs pick it up at their next restart.
+tmp="$(mktemp)"
+cat > "$tmp" <<DROPIN
+[Service]
+Environment=PATH=$ROOT_DIR/python/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/snap/bin:/sbin:/bin
+Environment=VIRTUAL_ENV=$ROOT_DIR/python
+DROPIN
+install -d -m 0755 -o root -g root /etc/systemd/system/midhub-mid-.service.d
+if ! cmp -s "$tmp" /etc/systemd/system/midhub-mid-.service.d/10-python.conf; then
+  install -m 0644 -o root -g root "$tmp" /etc/systemd/system/midhub-mid-.service.d/10-python.conf
+  changed=1
+fi
+rm -f "$tmp"
 
 # The root helper must never execute files the app user can modify (C1): copy the build into a
 # root-owned directory (dirs 0755, files 0644, root:root) and run it from there. Only regular
