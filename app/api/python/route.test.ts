@@ -81,13 +81,17 @@ describe("GET /api/python", () => {
     expect(typeof body.venv).toBe("string")
   })
 
-  it("200 from the stale row when runningChange rejects", async () => {
-    ch.runningChange.mockRejectedValue(new Error("helper_down"))
+  it("200 from the stale row when runningChange rejects, and logs why", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const err = new Error("helper_down")
+    ch.runningChange.mockRejectedValue(err)
     ch.runningChangeStale.mockResolvedValue(view)
     const { GET } = await import("./route")
     const res = await GET()
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ running: view, canRestore: false })
+    expect(warn).toHaveBeenCalledWith("[python] runningChange failed, using stored row:", err)
+    warn.mockRestore()
   })
 })
 

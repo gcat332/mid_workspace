@@ -10,7 +10,8 @@ import { pythonPaths } from "@/lib/python/paths"
 async function currentRunning(): Promise<ChangeView | null> {
   try {
     return await runningChange()
-  } catch {
+  } catch (e) {
+    console.warn("[python] runningChange failed, using stored row:", e)
     return runningChangeStale()
   }
 }

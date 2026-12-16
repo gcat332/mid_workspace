@@ -33,6 +33,8 @@ export type ChangeView = {
 
 const KEEP_CHANGES = 20
 const LOG_BYTES = 64 * 1024
+/** How much of the failing step's log goes into the audit detail. */
+const AUDIT_LOG_BYTES = 1000
 /** The helper accepts at most this many names per uninstall run. */
 const MAX_NAMES = 200
 const LOST_MESSAGE = "การรัน pip หายไป (เครื่องหรือ helper อาจรีสตาร์ต) ตรวจรายการแพ็กเกจแล้วลองใหม่"
@@ -119,14 +121,14 @@ function parseSteps(json: string): PipStep[] {
   }
 }
 
-/** Last LOG_BYTES of one run log; a missing or unreadable file reads as empty. */
-async function tailFile(file: string): Promise<Buffer> {
+/** Last `bytes` of one run log; a missing or unreadable file reads as empty. */
+async function tailFile(file: string, bytes = LOG_BYTES): Promise<Buffer> {
   let fh
   try {
     fh = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     const st = await fh.stat()
     if (!st.isFile()) return Buffer.alloc(0)
-    const len = Math.min(st.size, LOG_BYTES)
+    const len = Math.min(st.size, bytes)
     const buf = Buffer.alloc(len)
     const { bytesRead } = await fh.read(buf, 0, len, st.size - len)
     return buf.subarray(0, bytesRead)
@@ -161,18 +163,27 @@ async function toView(row: PythonChange): Promise<ChangeView> {
 
 // ---- running a change -----------------------------------------------------------------------------------------
 
-const runStep = (id: string, n: number, step: PipStep) => callHelper({ op: "pipRun", runId: `${id}-${n}`, ...step })
+async function runStep(id: string, n: number, step: PipStep): Promise<void> {
+  try {
+    await callHelper({ op: "pipRun", runId: `${id}-${n}`, ...step })
+  } catch (e) {
+    // The helper's not_found here means the environment is gone; its generic text talks about MIDs.
+    if (e instanceof MidError && e.code === "not_found") throw new MidError("python_env_missing", undefined, undefined, e.detail)
+    throw e
+  }
+}
 
 const errorText = (e: unknown): string =>
   e instanceof MidError ? (e.detail ? `${e.message} (${e.detail})` : e.message) : e instanceof Error ? e.message : String(e)
 
 async function finish(row: PythonChange, status: "succeeded" | "failed", error: string | null): Promise<ChangeView> {
   const done = await prisma.pythonChange.update({ where: { id: row.id }, data: { status, error, finishedAt: new Date() } })
-  await recordAudit({ userId: row.userId, email: row.email, role: "admin", ahAt: 0 }, `python.${row.action}`, undefined, {
-    request: row.request,
-    status,
-    error,
-  })
+  const detail: Record<string, unknown> = { request: row.request, status, error }
+  if (status === "failed") {
+    const logTail = (await tailFile(paths().log(`${row.id}-${row.step}`), AUDIT_LOG_BYTES)).toString("utf8").trim()
+    if (logTail) detail.logTail = logTail
+  }
+  await recordAudit({ userId: row.userId, email: row.email, role: "admin", ahAt: 0 }, `python.${row.action}`, undefined, detail)
   return toView(done)
 }
 
@@ -221,10 +232,20 @@ function hasPins(snapshot: string): boolean {
   })
 }
 
+/**
+ * Restores the newest finished change whose snapshot differs from the current packages. A change that altered
+ * nothing (a failed or refused install) has snapshot == current and is skipped, so it cannot hide the older useful
+ * snapshot. A restore's own snapshot differs from the state it produced, so restoring twice switches back.
+ */
 async function planRestore(current: InstalledPackage[]): Promise<{ install: string[]; uninstall: string[] }> {
-  const last = await lastFinishedRow()
-  if (!last || !hasPins(last.snapshot)) return { install: [], uninstall: [] }
-  return restorePlan(last.snapshot, current)
+  const now = freeze(current)
+  const rows = await prisma.pythonChange.findMany({ where: { status: { in: FINISHED } }, orderBy: NEWEST_FIRST, select: { snapshot: true } })
+  for (const { snapshot } of rows) {
+    if (snapshot === now || !hasPins(snapshot)) continue
+    const plan = restorePlan(snapshot, current)
+    if (plan.install.length || plan.uninstall.length) return plan
+  }
+  return { install: [], uninstall: [] }
 }
 
 async function buildSteps(input: ChangeInput, current: InstalledPackage[]): Promise<{ request: string; steps: PipStep[] }> {

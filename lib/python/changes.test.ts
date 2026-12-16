@@ -125,6 +125,28 @@ describe("startChange", () => {
     expect(h.calls).toEqual([])
   })
 
+  it("maps the helper's not_found (environment gone) to python_env_missing", async () => {
+    h.runError = new MidError("not_found", undefined, undefined, "python environment not set up")
+    await expect(ch.startChange(admin, inst)).rejects.toMatchObject({ code: "python_env_missing", status: 503 })
+    const row = await prisma.pythonChange.findFirstOrThrow()
+    expect(row.status).toBe("failed")
+    expect(row.error).toContain("Python environment")
+    expect(row.error).not.toContain("MID")
+  })
+
+  it("maps not_found on a later restore step to python_env_missing too", async () => {
+    const first = await ch.startChange(admin, inst)
+    await finish(first.id, { pip: "24.0", requests: "2.32.3", idna: "3.6", urllib3: "2.2.0" })
+    h.pip = { state: "running", exitCode: null, result: "" }
+    const r = await ch.startChange(admin, { action: "restore" })
+    expect(r.steps).toBe(2)
+    succeed()
+    h.runError = new MidError("not_found", undefined, undefined, "python environment not set up")
+    const v = await ch.advanceChange(r.id)
+    expect(v.status).toBe("failed")
+    expect(v.error).toContain("Python environment")
+  })
+
   it("marks the row failed, audits and rethrows when the helper refuses", async () => {
     h.runError = new MidError("busy", undefined, undefined, "another pip run is in progress")
     await expect(ch.startChange(admin, inst)).rejects.toMatchObject({ code: "busy" })
@@ -186,6 +208,18 @@ describe("advanceChange", () => {
     expect(f).toMatchObject({ status: "failed", error: "pip จบด้วยรหัส 1 (exit-code)" })
     expect(h.calls.filter((c) => c.op === "pipCleanup")).toHaveLength(1)
     expect(recordAudit).toHaveBeenCalledTimes(1)
+  })
+
+  it("audits a failed change with the tail of the failing step's log", async () => {
+    const v = await ch.startChange(admin, inst)
+    writeFileSync(path.join(runs, `${v.id}-0.log`), "x".repeat(5000) + "ERROR: No matching distribution found for requests==9.9\n")
+    h.pip = { state: "failed", exitCode: 1, result: "exit-code" }
+    await ch.advanceChange(v.id)
+    expect(recordAudit).toHaveBeenCalledTimes(1)
+    const detail = recordAudit.mock.calls[0][3] as { status: string; logTail: string }
+    expect(detail.status).toBe("failed")
+    expect(detail.logTail).toContain("ERROR: No matching distribution found for requests==9.9")
+    expect(Buffer.byteLength(detail.logTail)).toBeLessThanOrEqual(1000)
   })
 
   it("marks a lost run failed with the Thai message", async () => {
@@ -259,6 +293,26 @@ describe("restore", () => {
     const r2 = await ch.startChange(admin, { action: "restore" })
     expect(r2.steps).toBe(1)
     expect(h.calls.at(-1)).toEqual({ op: "pipRun", runId: `${r2.id}-0`, action: "install", requirements: "requests==2.32.3\nurllib3==2.2.0" })
+  })
+
+  it("skips a later change that altered nothing (failed install) and restores the useful snapshot", async () => {
+    const a = await ch.startChange(admin, { action: "install", requirements: "six" })
+    await finish(a.id, { pip: "24.0", requests: "2.31.0", idna: "3.6", six: "1.16.0" })
+    h.pip = { state: "running", exitCode: null, result: "" }
+    const b = await ch.startChange(admin, { action: "install", requirements: "nosuchpkg" })
+    h.pip = { state: "failed", exitCode: 1, result: "exit-code" }
+    expect((await ch.advanceChange(b.id)).status).toBe("failed") // packages unchanged
+    expect(await ch.restorePreview()).toEqual({ install: [], uninstall: ["six"] })
+    h.calls = []
+    h.pip = { state: "running", exitCode: null, result: "" }
+    const r1 = await ch.startChange(admin, { action: "restore" })
+    expect(h.calls.at(-1)).toEqual({ op: "pipRun", runId: `${r1.id}-0`, action: "uninstall", names: ["six"] })
+    await finish(r1.id, { pip: "24.0", requests: "2.31.0", idna: "3.6" })
+    // Restore twice still switches back: the restore's own snapshot differs from the state it produced.
+    expect(await ch.restorePreview()).toEqual({ install: ["six==1.16.0"], uninstall: [] })
+    h.pip = { state: "running", exitCode: null, result: "" }
+    const r2 = await ch.startChange(admin, { action: "restore" })
+    expect(h.calls.at(-1)).toEqual({ op: "pipRun", runId: `${r2.id}-0`, action: "install", requirements: "six==1.16.0" })
   })
 
   it("refuses with python_nothing_to_restore without a previous change or when nothing differs", async () => {
