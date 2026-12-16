@@ -111,3 +111,24 @@ or uploaded by AgentHub survive only until the next sync unless they are registe
 
 - `bsm-midhub` stop logs `status=143` / "Failed with result 'exit-code'" (SIGTERM exit code not declared a success); cosmetic.
 - The package cache did not survive the first deploy (spike zip gone); the first install downloads ~488 MB (~46 s here).
+
+## Python PATH (2026-12-16)
+
+Read-only check on the running MID `bsmkb` (`midhub-mid-bsmkb.service`), for the shared Python environment
+(`docs/superpowers/specs/2026-12-16-midhub-python-packages-design.md`). Nothing was restarted.
+
+| PID | Process | Unit variables present in `/proc/<pid>/environ` |
+|---|---|---|
+| 1732524 | `mid.sh` | `LANG`, `PATH`, `INVOCATION_ID`, `JOURNAL_STREAM` |
+| 1732605 | `wrapper-linux-x` (Tanuki wrapper) | `JOURNAL_STREAM`, `PATH`, `INVOCATION_ID`, `LANG` |
+| 1732654 | `java` | `JOURNAL_STREAM`, `PATH`, `INVOCATION_ID`, `LANG` |
+
+- `INVOCATION_ID` (set by systemd on the unit) reaches the JVM, so the unit's environment passes through
+  `mid.sh` and the wrapper; commands the MID runs inherit the JVM's environment.
+- The JVM's `PATH` today is systemd's default: `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/snap/bin`.
+- `grep -nE '^\s*set\.(PATH|default\.PATH)'` on `agent/conf/wrapper.conf` and `agent/conf/wrapper-override.conf`:
+  no match (the wrapper does not override `PATH`).
+
+Result: the systemd prefix drop-in `midhub-mid-.service.d/10-python.conf` works; the per-MID
+`wrapper-override.conf` fallback is not needed. The drop-in keeps today's entries (including `/snap/bin`) after
+the environment's `bin`.
