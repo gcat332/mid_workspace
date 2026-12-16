@@ -1,4 +1,5 @@
-import { access, readFile, readdir } from "node:fs/promises"
+import { constants } from "node:fs"
+import { lstat, open, readdir } from "node:fs/promises"
 import path from "node:path"
 import { isProtected, normalizeName } from "./requirements"
 
@@ -8,20 +9,44 @@ const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 async function exists(p: string): Promise<boolean> {
   try {
-    await access(p)
+    await lstat(p)
     return true
   } catch {
     return false
   }
 }
 
-async function readPython(venv: string): Promise<string | null> {
-  let text: string
+const MAX_FILE_BYTES = 1024 * 1024
+const READ_BYTES = 64 * 1024
+
+// The venv is untrusted: never follow symlinks, never block on FIFOs, never read unbounded data.
+async function safeRead(file: string): Promise<string | null> {
+  let fh
   try {
-    text = await readFile(path.join(venv, "pyvenv.cfg"), "utf8")
+    fh = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const st = await fh.stat()
+    if (!st.isFile() || st.size > MAX_FILE_BYTES) return null
+    const buf = Buffer.alloc(Math.min(st.size, READ_BYTES))
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0)
+    return buf.subarray(0, bytesRead).toString("utf8")
   } catch {
     return null
+  } finally {
+    await fh?.close().catch(() => {})
   }
+}
+
+async function subdirs(dir: string): Promise<string[]> {
+  try {
+    return (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name)
+  } catch {
+    return []
+  }
+}
+
+async function readPython(venv: string): Promise<string | null> {
+  const text = await safeRead(path.join(venv, "pyvenv.cfg"))
+  if (text === null) return null
   let version: string | null = null
   let versionInfo: string | null = null
   for (const line of text.split(/\r?\n/)) {
@@ -36,12 +61,8 @@ async function readPython(venv: string): Promise<string | null> {
 }
 
 async function readMetadata(file: string): Promise<InstalledPackage | null> {
-  let text: string
-  try {
-    text = await readFile(file, "utf8")
-  } catch {
-    return null
-  }
+  const text = await safeRead(file)
+  if (text === null) return null
   let name: string | null = null
   let version: string | null = null
   for (const line of text.split(/\r?\n/)) {
@@ -56,19 +77,11 @@ export async function listInstalled(venv: string): Promise<{ ready: boolean; pyt
   const ready = await exists(path.join(venv, "bin", "pip"))
   const python = await readPython(venv)
   const packages: InstalledPackage[] = []
-  let libs: string[] = []
-  try {
-    libs = (await readdir(path.join(venv, "lib"))).filter((d) => d.startsWith("python3"))
-  } catch {}
-  for (const lib of libs) {
-    const site = path.join(venv, "lib", lib, "site-packages")
-    let entries: string[] = []
-    try {
-      entries = await readdir(site)
-    } catch {
-      continue
-    }
-    for (const e of entries.filter((x) => x.endsWith(".dist-info"))) {
+  for (const lib of (await subdirs(path.join(venv, "lib"))).filter((d) => d.startsWith("python3"))) {
+    const libDir = path.join(venv, "lib", lib)
+    if (!(await subdirs(libDir)).includes("site-packages")) continue
+    const site = path.join(libDir, "site-packages")
+    for (const e of (await subdirs(site)).filter((x) => x.endsWith(".dist-info"))) {
       const pkg = await readMetadata(path.join(site, e, "METADATA"))
       if (pkg) packages.push(pkg)
     }

@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
+import { execFileSync } from "node:child_process"
+import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -42,5 +43,41 @@ describe("packages", () => {
     const snap = "pyyaml==6.0.1\ntyping_extensions==4.12.2\npip==24.0\n"
     const cur = [{ name: "PyYAML", version: "6.0.2" }, { name: "typing-extensions", version: "4.12.2" }, { name: "pip", version: "24.3" }, { name: "pandas", version: "2.2.3" }]
     expect(restorePlan(snap, cur)).toEqual({ install: ["pip==24.0", "pyyaml==6.0.1"], uninstall: ["pandas"] })
+  })
+
+  describe("untrusted venv", () => {
+    const site = () => path.join(venv, "lib/python3.12/site-packages")
+    it("ignores a METADATA symlink", async () => {
+      await writeFile(path.join(venv, "secret"), "Name: leak\nVersion: 1\n")
+      await dist("a-1.dist-info", "", null)
+      await symlink(path.join(venv, "secret"), path.join(site(), "a-1.dist-info/METADATA"))
+      expect((await listInstalled(venv)).packages).toEqual([])
+    })
+    it("ignores a symlinked dist-info dir", async () => {
+      await dist("real-1.dist-info", "", "Name: leak\nVersion: 1\n")
+      await symlink(path.join(site(), "real-1.dist-info"), path.join(site(), "link-1.dist-info"))
+      expect((await listInstalled(venv)).packages).toEqual([{ name: "leak", version: "1" }])
+    })
+    it("ignores a symlinked site-packages", async () => {
+      const other = path.join(venv, "elsewhere")
+      await mkdir(path.join(other, "x-1.dist-info"), { recursive: true })
+      await writeFile(path.join(other, "x-1.dist-info/METADATA"), "Name: x\nVersion: 1\n")
+      await mkdir(path.join(venv, "lib/python3.12"), { recursive: true })
+      await symlink(other, path.join(venv, "lib/python3.12/site-packages"))
+      expect((await listInstalled(venv)).packages).toEqual([])
+    })
+    it("does not hang on a FIFO METADATA", async (ctx) => {
+      await dist("f-1.dist-info", "", null)
+      try {
+        execFileSync("mkfifo", [path.join(site(), "f-1.dist-info/METADATA")])
+      } catch {
+        ctx.skip()
+      }
+      expect((await listInstalled(venv)).packages).toEqual([])
+    }, 5000)
+    it("omits an oversize METADATA", async () => {
+      await dist("big-1.dist-info", "", "Name: big\nVersion: 1\n" + "x".repeat(1024 * 1024 + 1))
+      expect((await listInstalled(venv)).packages).toEqual([])
+    })
   })
 })
