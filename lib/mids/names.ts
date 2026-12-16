@@ -54,6 +54,12 @@ const ERRORS = {
   exists: [409, "มีไฟล์ชื่อนี้อยู่แล้ว อ่านไฟล์ก่อนเพื่อเอา hash (content=1) แล้วส่ง hash นั้นเป็น baseHash เพื่อแก้ไขแทนการสร้างใหม่"],
   fix_ownership_failed: [500, "ตั้งเจ้าของ/สิทธิ์ไฟล์ของ MID ไม่สำเร็จ (chown/chmod) ดูคำสั่งและข้อความผิดพลาดในรายละเอียด แล้วกด ซ่อมสิทธิ์ไฟล์ ใหม่ หากยังไม่ได้ให้แจ้ง Admin"],
   conflict: [409, "การดำเนินการนี้ขัดแย้งกับสถานะปัจจุบัน รีเฟรชหน้าแล้วลองใหม่"],
+  python_invalid: [400, "รายการแพ็กเกจไม่ถูกต้อง ดูบรรทัดที่ระบุในรายละเอียด แก้แล้วลองใหม่"],
+  pip_invalid: [400, "รายการแพ็กเกจไม่ถูกต้อง ดูบรรทัดที่ระบุในรายละเอียด แก้แล้วลองใหม่"], // helper refusal; same text as python_invalid
+  python_busy: [409, "มีการติดตั้งหรือลบแพ็กเกจ Python ค้างอยู่ รอให้เสร็จก่อนแล้วลองใหม่"],
+  python_env_missing: [503, "ยังไม่ได้ติดตั้ง Python environment บนเครื่อง ให้ Admin รัน sudo deploy/install.sh"],
+  python_nothing_to_restore: [400, "ไม่มีสถานะก่อนหน้าให้กู้คืน หรือแพ็กเกจตรงกับสถานะก่อนหน้าอยู่แล้ว"],
+  python_change_not_found: [404, "ไม่พบรายการเปลี่ยนแปลงนี้ รีเฟรชหน้าแล้วลองใหม่"],
 } as const satisfies Record<string, readonly [number, string]>
 
 export type MidErrorCode = keyof typeof ERRORS

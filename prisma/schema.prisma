@@ -126,3 +126,21 @@ model AuditLog {
   @@index([at, id])
   @@index([midName, at, id])
 }
+
+// One admin change to the shared Python environment (install | upgrade | uninstall | restore), advanced by polling.
+model PythonChange {
+  id         String    @id @default(cuid())
+  action     String // install | upgrade | uninstall | restore
+  request    String // what the admin asked for: requirements text, the name, or JSON names
+  steps      String // JSON PipStep[]
+  step       Int       @default(0)
+  status     String // running | succeeded | failed
+  error      String?
+  snapshot   String // freeze() before the change
+  userId     String
+  email      String
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([status])
+}
