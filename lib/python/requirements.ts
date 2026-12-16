@@ -39,8 +39,8 @@ export function parseRequirements(text: string): ParseResult {
     while (logical.endsWith("\\") && i + 1 < physical.length) {
       logical = logical.slice(0, -1) + " " + physical[++i]
     }
-    if (/[^\x20-\x7E\t]/.test(logical)) return { ok: false, lineNo, line: logical, reason: "syntax" }
-    const cleaned = stripComment(logical).trim()
+    const cleaned = stripComment(logical).replace(/^[ \t]+|[ \t]+$/g, "")
+    if (/[^\x20-\x7E\t]/.test(cleaned)) return { ok: false, lineNo, line: cleaned, reason: "syntax" }
     if (!cleaned) continue
 
     const hashes: string[] = []

@@ -37,6 +37,13 @@ describe("parseRequirements", () => {
   it.each([["U+00A0", "pkg;\u00A0python_version < '3'"], ["U+2028", "pkg\u2028other"], ["lone CR", "pkg; a\rb"]])("refuses %s as syntax", (_n, line) => {
     expect(parseRequirements(`ok\n${line}\n`)).toMatchObject({ ok: false, lineNo: 2, reason: "syntax" })
   })
+  it("ignores non-ASCII and CR inside comments", () => {
+    expect(parseRequirements("requests  # ใช้กับ MID")).toEqual({ ok: true, lines: ["requests"] })
+    expect(parseRequirements("ok\n# a\rb\n")).toEqual({ ok: true, lines: ["ok"] })
+  })
+  it("does not treat a no-break space before # as a comment", () => {
+    expect(parseRequirements("pkg\u00A0# x")).toMatchObject({ ok: false, reason: "syntax" })
+  })
   it("refuses a hash with more than 64 hex digits", () => {
     expect(parseRequirements(`pkg --hash=sha256:${H}a`)).toMatchObject({ ok: false, reason: "option" })
     expect(parseRequirements(`pkg --hash=sha256:${H}==1.0`)).toMatchObject({ ok: false, reason: "option" })
