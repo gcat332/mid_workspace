@@ -116,4 +116,19 @@ describe("PythonPackages", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restore Previous" }))
     expect(await screen.findByRole("alert")).toBeTruthy()
   })
+
+  it("stops polling on 404 and shows the reloaded state (not running)", async () => {
+    let polls = 0, listCalls = 0
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === "/python") { listCalls++; return json(state(listCalls === 1 ? { running: change("running") } : {})) }
+      polls++
+      return json({ code: "not_found", message: "ไม่พบรายการ" }, 404)
+    })
+    render(<PythonPackages email="a@x" role="admin" />)
+    expect(await screen.findByText("ไม่พบรายการ", {}, { timeout: 5000 })).toBeTruthy()
+    await waitFor(() => expect(listCalls).toBe(2))
+    await waitFor(() => expect((screen.getAllByRole("button", { name: "Upgrade" })[0] as HTMLButtonElement).disabled).toBe(false))
+    await new Promise((r) => setTimeout(r, 2500))
+    expect(polls).toBe(1)
+  }, 15000)
 })

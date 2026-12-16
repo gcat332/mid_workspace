@@ -55,8 +55,21 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
         try {
           const res = await apiFetch(`/python/changes/${encodeURIComponent(id)}`)
           if (!alive.current) return
-          if (res.status === 404) { setError(await readApiError(res)); await load(); return }
-          if (!res.ok) { fails++; setError(await readApiError(res)); tick(); return }
+          if (res.status === 404) {
+            const err = await readApiError(res)
+            if (!alive.current) return
+            setError(err)
+            try {
+              const s = await load()
+              if (alive.current && s) setChange(s.running ?? s.last)
+            } catch { if (alive.current) setError(CONN_ERR) }
+            return
+          }
+          if (!res.ok) {
+            const err = await readApiError(res)
+            if (!alive.current) return
+            fails++; setError(err); tick(); return
+          }
           const c = (await res.json()) as ChangeView
           if (!alive.current) return
           fails = 0
