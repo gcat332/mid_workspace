@@ -158,7 +158,8 @@ describe("pipRun", () => {
     const req = path.join(runs(), "ckabcdefghij-0.req")
     const log = path.join(runs(), "ckabcdefghij-0.log")
     expect(fs.readFileSync(req, "utf8")).toBe("requests==2.31.0\nidna\n")
-    expect(fs.statSync(req).mode & 0o777).toBe(0o600)
+    // 0644: systemd opens StandardInput as root, but pip (midpy) reopens /dev/stdin, which re-checks the mode.
+    expect(fs.statSync(req).mode & 0o777).toBe(0o644)
     expect(fs.readFileSync(log, "utf8")).toBe("")
     expect(fs.statSync(log).mode & 0o777).toBe(0o644)
     expect(execCalls).toEqual([{ file: SYSTEMD_RUN, args: buildRunArgs({ runId: "ckabcdefghij-0", action: "install", paths: pythonPaths(root) }) }])
@@ -217,6 +218,10 @@ describe("parseShow", () => {
     ["LoadState=loaded\nActiveState=failed\nResult=exit-code\nExecMainStatus=1\n", { state: "failed", exitCode: 1, result: "exit-code" }],
     ["LoadState=loaded\nActiveState=failed\nResult=oom-kill\nExecMainStatus=9\n", { state: "failed", exitCode: 9, result: "oom-kill" }],
     ["LoadState=loaded\nActiveState=inactive\nResult=success\nExecMainStatus=0\n", { state: "failed", exitCode: 0, result: "success" }],
+    ["LoadState=loaded\nActiveState=inactive\nResult=success\nExecMainStatus=0\nJob=\n", { state: "failed", exitCode: 0, result: "success" }],
+    ["LoadState=loaded\nActiveState=inactive\nResult=success\nExecMainStatus=0\nJob=0\n", { state: "failed", exitCode: 0, result: "success" }],
+    // --no-block: the start job is queued but the unit has not begun activating yet
+    ["LoadState=loaded\nActiveState=inactive\nResult=success\nExecMainStatus=0\nJob=4242\n", { state: "running", exitCode: 0, result: "success" }],
   ])("parseShow %#", (out, want) => expect(parseShow(out)).toEqual(want))
 })
 
@@ -224,7 +229,7 @@ describe("pipStatus and pipCleanup", () => {
   it("status runs systemctl show for the unit and returns the parsed state", async () => {
     runResult = () => ({ code: 0, stdout: "LoadState=loaded\nActiveState=activating\nResult=success\nExecMainStatus=0\n" })
     expect(await pipStatus("ckabcdefghij-0", deps)).toEqual({ ok: true, pip: { state: "running", exitCode: 0, result: "success" } })
-    expect(calls).toEqual([["show", "midhub-pip-ckabcdefghij-0.service", "--property=LoadState,ActiveState,Result,ExecMainStatus"]])
+    expect(calls).toEqual([["show", "midhub-pip-ckabcdefghij-0.service", "--property=LoadState,ActiveState,Result,ExecMainStatus,Job"]])
   })
   it("status and cleanup refuse a bad runId", async () => {
     expect(await pipStatus("../x", deps)).toMatchObject({ ok: false, code: "pip_invalid" })

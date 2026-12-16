@@ -13,7 +13,7 @@ const ACTIONS: readonly PipAction[] = ["install", "upgrade", "uninstall"]
 const MAX_NAMES = 200
 const KEEP_LOGS = 100
 const BUSY_ARGS = ["list-units", "--all", "--plain", "--no-legend", "--state=activating", "midhub-pip-*"]
-const SHOW_PROPS = "--property=LoadState,ActiveState,Result,ExecMainStatus"
+const SHOW_PROPS = "--property=LoadState,ActiveState,Result,ExecMainStatus,Job"
 
 const fail = (code: Extract<HelperResponse, { ok: false }>["code"], message: string): HelperResponse => ({ ok: false, code, message })
 const tail = (s: string, n = 500) => {
@@ -55,7 +55,7 @@ export function buildRunArgs(p: { runId: string; action: PipAction; names?: stri
   ]
 }
 
-/** Parses `systemctl show <unit> --property=LoadState,ActiveState,Result,ExecMainStatus` (Key=Value lines). */
+/** Parses `systemctl show <unit> --property=LoadState,ActiveState,Result,ExecMainStatus,Job` (Key=Value lines). */
 export function parseShow(stdout: string): PipStatus {
   const kv = new Map<string, string>()
   for (const line of stdout.split("\n")) {
@@ -67,10 +67,14 @@ export function parseShow(stdout: string): PipStatus {
   const result = kv.get("Result") ?? ""
   const active = kv.get("ActiveState")
   const load = kv.get("LoadState")
+  const job = kv.get("Job") ?? ""
+  // Under --no-block the start job may still be queued: inactive with a pending job is not finished.
+  const queued = job !== "" && job !== "0"
   const state: PipStatus["state"] =
     load === "not-found" || !active ? "missing"
     : active === "active" ? "succeeded"
-    : active === "failed" || active === "inactive" ? "failed"
+    : active === "failed" ? "failed"
+    : active === "inactive" ? (queued ? "running" : "failed")
     : "running" // activating, deactivating, reloading: not finished yet
   return { state, exitCode, result }
 }
@@ -143,7 +147,9 @@ export async function pipRun(req: Record<string, unknown>, deps: HandlerDeps): P
   }
   if (list.stdout.split("\n").some((l) => l.trim() !== "")) return fail("busy", "another pip run is in progress")
 
-  if (v.lines) await writeFresh(paths.req(v.runId), v.lines.join("\n") + "\n", 0o600)
+  // 0644, not 0600: systemd opens StandardInput= as root, but pip (midpy) reopens /dev/stdin via
+  // /proc/self/fd/0, which re-checks the file mode for midpy. The content is not secret.
+  if (v.lines) await writeFresh(paths.req(v.runId), v.lines.join("\n") + "\n", 0o644)
   await writeFresh(paths.log(v.runId), "", 0o644)
   await prune(paths.runs)
 
