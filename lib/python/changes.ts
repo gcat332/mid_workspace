@@ -21,6 +21,8 @@ export type ChangeInput =
 export type ChangeView = {
   id: string
   action: string
+  /** What was asked: install = the requirements text, upgrade = the name, uninstall/restore = JSON. */
+  request: string
   status: "running" | "succeeded" | "failed"
   error: string | null
   step: number
@@ -150,6 +152,7 @@ async function toView(row: PythonChange): Promise<ChangeView> {
   return {
     id: row.id,
     action: row.action,
+    request: row.request,
     status: row.status as ChangeView["status"],
     error: row.error,
     step: row.step,

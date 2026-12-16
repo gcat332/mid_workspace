@@ -6,9 +6,10 @@ import { ConfirmDialog } from "./ConfirmDialog"
 import { ErrorNotice, readApiError, type ApiError } from "./ErrorNotice"
 import { apiFetch } from "@/lib/ui/api"
 import { ghostBtnCls, inputCls, labelCls, tableCardCls, theadCls } from "@/lib/ui/classes"
+import { formatJobTime } from "@/lib/ui/status-view"
 
 type ChangeView = {
-  id: string; action: string; status: "running" | "succeeded" | "failed"; error: string | null
+  id: string; action: string; request: string; status: "running" | "succeeded" | "failed"; error: string | null
   step: number; steps: number; email: string; createdAt: string; finishedAt: string | null; log: string
 }
 type PythonState = {
@@ -25,6 +26,38 @@ const POLL_MS = 2000
 const CONN_ERR: ApiError = { message: "ติดต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง" }
 const MAX_UPLOAD = 64 * 1024
 const rowBtn = "text-sm text-blue-700 hover:underline disabled:opacity-50"
+// Polls are not user activity: the proxy does not slide the session for them (same as the Dashboard polls).
+const BACKGROUND: RequestInit = { headers: { "X-Background": "1" } }
+const NOTHING_TO_RESTORE: ApiError = {
+  code: "python_nothing_to_restore",
+  message: "ไม่มีสถานะก่อนหน้าให้กู้คืน หรือแพ็กเกจตรงกับสถานะก่อนหน้าอยู่แล้ว",
+}
+const ACTION_LABEL: Record<string, string> = { install: "Install", upgrade: "Upgrade", uninstall: "Uninstall", restore: "Restore" }
+const WHAT_MAX = 80
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [])
+
+/** One short line for what a change asked: install lines, names, or a restore's plan; truncated. */
+function describeRequest(action: string, request: string): string {
+  let parts: string[]
+  try {
+    if (action === "uninstall") parts = strings(JSON.parse(request))
+    else if (action === "restore") {
+      const plan = JSON.parse(request) as { install?: unknown; uninstall?: unknown } | null
+      parts = [...strings(plan?.install), ...strings(plan?.uninstall).map((n) => `Remove ${n}`)]
+    } else parts = request.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, "").trim()).filter(Boolean)
+  } catch { parts = [request] }
+  const s = parts.join(", ")
+  return s.length > WHAT_MAX ? `${s.slice(0, WHAT_MAX - 1)}…` : s
+}
+
+function changeLine(c: ChangeView): string {
+  const label = ACTION_LABEL[c.action] ?? c.action
+  const what = describeRequest(c.action, c.request ?? "")
+  const head = c.status === "running" ? `Running: ${label} (${c.step}/${c.steps})`
+    : c.status === "succeeded" ? `Last Change Succeeded: ${label}` : `Last Change Failed: ${label}`
+  return [head, what, c.email, c.status === "running" ? null : formatJobTime(c.finishedAt ?? c.createdAt)].filter(Boolean).join(" · ")
+}
 
 export function PythonPackages({ email, role }: { email: string; role: "admin" | "member" }) {
   const isAdmin = role === "admin"
@@ -37,8 +70,8 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const alive = useRef(true)
 
-  const load = useCallback(async () => {
-    const res = await apiFetch("/python")
+  const load = useCallback(async (init?: RequestInit) => {
+    const res = await apiFetch("/python", init)
     if (!res.ok) { setError(await readApiError(res)); return null }
     const s = (await res.json()) as PythonState
     if (!alive.current) return null
@@ -54,14 +87,14 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
       const delay = fails === 0 ? POLL_MS : Math.min(POLL_MS * (fails + 1), 10000)
       timer.current = setTimeout(async () => {
         try {
-          const res = await apiFetch(`/python/changes/${encodeURIComponent(id)}`)
+          const res = await apiFetch(`/python/changes/${encodeURIComponent(id)}`, BACKGROUND)
           if (!alive.current) return
           if (res.status === 404) {
             const err = await readApiError(res)
             if (!alive.current) return
             setError(err)
             try {
-              const s = await load()
+              const s = await load(BACKGROUND)
               if (alive.current && s) {
                 setChange(s.running ?? s.last)
                 if (s.running) start(s.running.id)
@@ -80,7 +113,7 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
           setError(null)
           setChange(c)
           if (c.status === "running") tick()
-          else await load()
+          else await load(BACKGROUND)
         } catch {
           if (!alive.current) return
           fails++
@@ -128,6 +161,7 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
       const res = await apiFetch("/python/restore-preview")
       if (!res.ok) { setError(await readApiError(res)); return }
       const p = (await res.json()) as { install: string[]; uninstall: string[] }
+      if (!p.install.length && !p.uninstall.length) { setError(NOTHING_TO_RESTORE); return }
       setConfirm({ kind: "restore", install: p.install, uninstall: p.uninstall })
     } catch { setError(CONN_ERR) }
   }
@@ -176,12 +210,7 @@ export function PythonPackages({ email, role }: { email: string; role: "admin" |
 
       {change && (
         <section className="mt-4">
-          <p className="text-sm text-gray-700">
-            {change.status === "running"
-              ? `Running: ${change.action} (${change.step}/${change.steps})`
-              : change.status === "succeeded" ? `Last change succeeded: ${change.action}` : `Last change failed: ${change.action}`}
-            {" "}· {change.email}
-          </p>
+          <p className="text-sm text-gray-700">{changeLine(change)}</p>
           {change.error && <div className="mt-2"><ErrorNotice error={{ message: change.error }} /></div>}
           {change.log && (
             <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-neutral-700 bg-[#1e1e1e] p-3 font-mono text-[12.5px] leading-5 text-[#d4d4d4]">

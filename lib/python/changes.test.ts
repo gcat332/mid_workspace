@@ -94,7 +94,7 @@ describe("startChange", () => {
   it("starts an install: snapshot, one step, pipRun with runId <id>-0", async () => {
     const v = await ch.startChange(admin, { action: "install", requirements: "requests==2.32.3\nidna" })
     expect(h.calls[0]).toEqual({ op: "pipRun", runId: `${v.id}-0`, action: "install", requirements: "requests==2.32.3\nidna" })
-    expect(v).toMatchObject({ action: "install", status: "running", step: 0, steps: 1, email: "a@x.com", error: null, finishedAt: null })
+    expect(v).toMatchObject({ action: "install", status: "running", step: 0, steps: 1, email: "a@x.com", error: null, finishedAt: null, request: "requests==2.32.3\nidna" })
     const row = await prisma.pythonChange.findUniqueOrThrow({ where: { id: v.id } })
     expect(row.snapshot).toBe("idna==3.6\npip==24.0\nrequests==2.31.0\n")
     expect(row.request).toBe("requests==2.32.3\nidna")

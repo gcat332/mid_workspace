@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); api.apiFetch.mockReset() })
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const change = (status: string, extra: object = {}) => ({
   id: "c1", action: "install", status, error: null, step: 1, steps: 2, email: "a@b.c",
-  createdAt: "2026-12-16T00:00:00Z", finishedAt: null, log: "Collecting requests", ...extra,
+  createdAt: "2026-12-16T00:00:00Z", finishedAt: null, log: "Collecting requests", request: "requests", ...extra,
 })
 const state = (extra: object = {}) => ({
   ready: true, python: "3.12.3", venv: "/opt/midhub/python",
@@ -57,7 +57,7 @@ describe("PythonPackages", () => {
     expect(screen.queryByText("Package")).toBeNull()
   })
 
-  it("resumes polling a running change on load", async () => {
+  it("resumes polling a running change on load, as background requests", async () => {
     api.apiFetch.mockImplementation(async (path: string) => {
       if (path === "/python") return json(state({ running: change("running") }))
       return json(change("running"))
@@ -65,6 +65,53 @@ describe("PythonPackages", () => {
     render(<PythonPackages email="m@x" role="member" />)
     await waitFor(() => expect(api.apiFetch.mock.calls.some((c) => c[0] === "/python/changes/c1")).toBe(true), { timeout: 5000 })
     expect(screen.getByText(/Collecting requests/)).toBeTruthy()
+    // Polls must not keep an idle session alive (same header as the Dashboard polls).
+    for (const c of api.apiFetch.mock.calls.filter((c) => c[0] === "/python/changes/c1")) {
+      expect(new Headers((c[1] as RequestInit | undefined)?.headers).get("X-Background")).toBe("1")
+    }
+    expect(screen.getByText(/Running: Install \(1\/2\)/)).toBeTruthy()
+  })
+
+  it("shows who, when and what for the last change, with Title Case action labels", async () => {
+    const last = change("succeeded", {
+      action: "uninstall", email: "admin@x.com", finishedAt: "2026-12-16T05:30:00Z", request: JSON.stringify(["six", "idna"]),
+    })
+    api.apiFetch.mockResolvedValue(json(state({ last })))
+    render(<PythonPackages email="m@x" role="member" />)
+    const line = await screen.findByText(/Last Change Succeeded: Uninstall/)
+    expect(line.textContent).toContain("six, idna")
+    expect(line.textContent).toContain("admin@x.com")
+    expect(line.textContent).toContain(new Date("2026-12-16T05:30:00Z").toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" }))
+    expect(line.textContent).not.toContain("uninstall")
+  })
+
+  it("truncates a long install request and labels a failed restore", async () => {
+    const long = Array.from({ length: 40 }, (_, i) => `package${i}==1.0`).join("\n")
+    api.apiFetch.mockResolvedValueOnce(json(state({ last: change("failed", { request: long, finishedAt: "2026-12-16T05:30:00Z" }) })))
+    render(<PythonPackages email="m@x" role="member" />)
+    const line = await screen.findByText(/Last Change Failed: Install/)
+    expect(line.textContent).toContain("package0==1.0, package1==1.0")
+    expect(line.textContent).toContain("…")
+    expect(line.textContent).not.toContain("package39")
+    cleanup()
+    const restore = change("succeeded", { action: "restore", request: JSON.stringify({ install: ["six==1.16.0"], uninstall: ["idna"] }) })
+    api.apiFetch.mockResolvedValueOnce(json(state({ last: restore })))
+    render(<PythonPackages email="m@x" role="member" />)
+    const r = await screen.findByText(/Last Change Succeeded: Restore/)
+    expect(r.textContent).toContain("six==1.16.0")
+    expect(r.textContent).toContain("idna")
+  })
+
+  it("does not open an empty restore confirm; shows the nothing-to-restore message", async () => {
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === "/python/restore-preview") return json({ install: [], uninstall: [] })
+      return json(state())
+    })
+    render(<PythonPackages email="a@x" role="admin" />)
+    await screen.findByText("requests")
+    fireEvent.click(screen.getByRole("button", { name: "Restore Previous" }))
+    expect(await screen.findByText(/ไม่มีสถานะก่อนหน้าให้กู้คืน/)).toBeTruthy()
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("never offers Uninstall for pip", async () => {
