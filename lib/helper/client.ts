@@ -1,7 +1,7 @@
 import net from "node:net"
 import { env } from "@/lib/env"
 import { MidError, quotaFullMessage } from "@/lib/mids/names"
-import { CLIENT_TIMEOUT_MS, HELPER_ERROR_CODES, type HelperRequest, type HelperResponse } from "./protocol"
+import { CLIENT_TIMEOUT_MS, HELPER_ERROR_CODES, type HelperRequest, type HelperResponse, type PipStatus } from "./protocol"
 
 /** Next step for whoever can reach the server (shown behind the details toggle). */
 const HELPER_HINT = "ตรวจด้วย: systemctl status bsm-midhub-helper (และ journalctl -u bsm-midhub-helper -n 50)"
@@ -12,10 +12,18 @@ const START_LIMIT_RE = /start-limit-hit|attempted too often|repeated too quickly
 const START_LIMIT_MESSAGE =
   "MID นี้ล้มแล้วเริ่มใหม่เองซ้ำหลายครั้งเกินกำหนด (crash loop) systemd จึงหยุดเริ่มให้ ดูสาเหตุในแท็บ Log แก้ไขแล้วกด Start อีกครั้ง"
 
+const PIP_STATES = ["running", "succeeded", "failed", "missing"]
+function isPipStatus(v: unknown): v is PipStatus {
+  const p = v as Record<string, unknown> | null
+  return typeof p === "object" && p !== null && PIP_STATES.includes(p.state as string)
+    && (p.exitCode === null || Number.isInteger(p.exitCode)) && typeof p.result === "string"
+}
+
 function parse(buf: string): HelperResponse | null {
   try {
     const v = JSON.parse(buf) as Record<string, unknown>
-    if (v?.ok === true) return { ok: true }
+    if (v?.ok === true && v.pip === undefined) return { ok: true }
+    if (v?.ok === true && isPipStatus(v.pip)) return { ok: true, pip: { state: v.pip.state, exitCode: v.pip.exitCode, result: v.pip.result } }
     if (v?.ok === false && typeof v.code === "string" && typeof v.message === "string") return v as HelperResponse
   } catch {}
   return null
@@ -50,7 +58,7 @@ function roundTrip(req: HelperRequest, socketPath: string): Promise<HelperRespon
 }
 
 /** Deviation from the brief: throws MidError on `{ok:false}` instead of returning it, so routes need no branching. */
-export async function callHelper(req: HelperRequest): Promise<{ ok: true }> {
+export async function callHelper(req: HelperRequest): Promise<{ ok: true; pip?: PipStatus }> {
   const res = await roundTrip(req, env.helperSocket)
   if (res.ok) return res
   const code = (HELPER_ERROR_CODES as readonly string[]).includes(res.code) ? res.code : "internal"

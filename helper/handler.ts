@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { MidError, midRoot, unitName, validateMidName } from "../lib/mids/names"
 import { HELPER_OPS, type HelperResponse } from "../lib/helper/protocol"
+import { pipCleanup, pipRun, pipStatus } from "./pip"
 import { renderUnit } from "./unit-template"
 import { CHMOD, CHOWN, SETPRIV, type Exec, type Systemctl } from "./systemctl"
 
@@ -14,6 +15,12 @@ export type HandlerDeps = {
 }
 
 const DEFAULT_SYSTEMD_DIR = "/etc/systemd/system"
+const ALLOWED_KEYS: Record<string, string[]> = {
+  installUnit: ["op", "name", "heapMb"],
+  pipRun: ["op", "runId", "action", "requirements", "names"],
+  pipStatus: ["op", "runId"],
+  pipCleanup: ["op", "runId"],
+}
 
 const fail = (code: Extract<HelperResponse, { ok: false }>["code"], message: string): HelperResponse => ({ ok: false, code, message })
 const OK: HelperResponse = { ok: true }
@@ -39,8 +46,12 @@ async function run(req: unknown, deps: HandlerDeps): Promise<HelperResponse> {
     const r = req as Record<string, unknown>
     const op = r.op
     if (typeof op !== "string" || !(HELPER_OPS as readonly string[]).includes(op)) return fail("invalid_request", "unknown op")
-    const allowed = op === "installUnit" ? ["op", "name", "heapMb"] : ["op", "name"]
+    const allowed = ALLOWED_KEYS[op] ?? ["op", "name"]
     if (Object.keys(r).some((k) => !allowed.includes(k))) return fail("invalid_request", "unexpected fields")
+    // pip ops validate their own fields (pip_invalid); the name check below is for the MID ops only.
+    if (op === "pipRun") return await pipRun(r, deps)
+    if (op === "pipStatus") return await pipStatus(r.runId as string, deps)
+    if (op === "pipCleanup") return await pipCleanup(r.runId as string, deps)
     if (typeof r.name !== "string") return fail("invalid_request", "name must be a string")
     const name = validateMidName(r.name)
     switch (op) {

@@ -73,6 +73,23 @@ describe("validation", () => {
     }
     expect(calls).toEqual([])
   })
+  it("rejects unknown keys on the pip ops", async () => {
+    for (const req of [
+      { op: "pipStatus", runId: "ckabcdefghij-0", extra: 1 },
+      { op: "pipCleanup", runId: "ckabcdefghij-0", name: "abc" },
+      { op: "pipRun", runId: "ckabcdefghij-0", action: "install", requirements: "idna", heapMb: 1 },
+    ]) {
+      expect(await handleRequest(req, deps())).toEqual({ ok: false, code: "invalid_request", message: "unexpected fields" })
+    }
+    expect(calls).toEqual([])
+    expect(execCalls).toEqual([])
+  })
+  it("dispatches pip ops without a name", async () => {
+    runResult = () => ({ code: 0, stdout: "LoadState=not-found\nActiveState=inactive\n" })
+    expect(await handleRequest({ op: "pipStatus", runId: "ckabcdefghij-0" }, deps())).toEqual({ ok: true, pip: { state: "missing", exitCode: null, result: "" } })
+    expect(await handleRequest({ op: "pipCleanup", runId: "ckabcdefghij-0" }, deps())).toEqual({ ok: true })
+    expect(await handleRequest({ op: "pipRun", runId: "BAD", action: "install", requirements: "idna" }, deps())).toMatchObject({ ok: false, code: "pip_invalid" })
+  })
   it("rejects bad names", async () => {
     for (const name of ["../x", "A", "a", "-ab", "a b"]) expect(await handleRequest({ op: "start", name }, deps())).toMatchObject({ ok: false, code: "invalid_name" })
   })

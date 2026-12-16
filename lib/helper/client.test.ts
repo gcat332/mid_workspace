@@ -47,6 +47,18 @@ describe("callHelper", () => {
     await serve('{"ok":true}')
     await expect(callHelper({ op: "start", name: "abc" })).resolves.toEqual({ ok: true })
   })
+  it("ok response keeps the pip status", async () => {
+    await serve('{"ok":true,"pip":{"state":"running","exitCode":null,"result":""}}')
+    await expect(callHelper({ op: "pipStatus", runId: "ckabcdefghij-0" })).resolves.toEqual({ ok: true, pip: { state: "running", exitCode: null, result: "" } })
+  })
+  it("malformed pip status -> helper_down", async () => {
+    await serve('{"ok":true,"pip":{"state":"weird","exitCode":null,"result":""}}')
+    await expect(callHelper({ op: "pipStatus", runId: "ckabcdefghij-0" })).rejects.toMatchObject({ code: "helper_down", detail: expect.stringContaining("malformed") })
+  })
+  it("maps pip_invalid with the raw message in detail", async () => {
+    await serve('{"ok":false,"code":"pip_invalid","message":"bad runId"}')
+    await expect(callHelper({ op: "pipRun", runId: "x", action: "install", requirements: "idna" })).rejects.toMatchObject({ code: "pip_invalid", detail: "bad runId" })
+  })
   it("maps quota_full", async () => {
     await serve('{"ok":false,"code":"quota_full","message":"x"}')
     // The number comes from MIDHUB_MAX_RUNNING, not a literal 4 (M4).

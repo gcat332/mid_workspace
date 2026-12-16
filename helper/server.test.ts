@@ -3,6 +3,7 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { MAX_REQUEST_BYTES } from "../lib/helper/protocol"
 import { createHelperServer } from "./server"
 import type { HandlerDeps } from "./handler"
 
@@ -71,7 +72,7 @@ describe("helper server", () => {
   it("rejects malformed JSON and oversized lines", async () => {
     await start(0, 1000)
     expect(JSON.parse(await ask("not json\n"))).toMatchObject({ ok: false, code: "invalid_request" })
-    expect(JSON.parse(await ask("a".repeat(5000)))).toMatchObject({ ok: false, code: "invalid_request" })
+    expect(JSON.parse(await ask("a".repeat(MAX_REQUEST_BYTES + 1)))).toEqual({ ok: false, code: "invalid_request", message: "request too large" })
   })
   it("caps connections at 16", async () => {
     await start(0, 1000)
