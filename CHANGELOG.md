@@ -25,6 +25,17 @@ Friendly titles for each major/minor line, shown next to the version on the
 - v0.5.1 — Agent for Users
 - v0.6 — Python
 - v0.6.0 — Shared Python
+- v0.6.1 — Clearer MID List
+
+## v0.6.1 — `[feature]`
+
+**The MID list shows each MID's status at a glance.**
+
+- Each MID has a status icon whose colour and shape tell the state: Running (green ▶), Stopped (grey ■), Failed (red !), Starting or Installing (blue spinner), Unknown (dashed ?)
+- The status word is always shown, with uptime and memory while running
+- An install or uninstall shows its step (for example 3/7) with a progress bar
+- Running is green in the MID header too
+- Selecting a MID in the list opens it right away instead of waiting for the server
 
 ## v0.6.0 — `[feature]`
 
