@@ -179,3 +179,14 @@ describe("Dashboard for a member (no create / import entry points)", () => {
     expect(screen.getByText("wizard-started")).toBeTruthy()
   })
 })
+
+describe("Dashboard MID selection", () => {
+  it("picking a MID changes the URL through native history, not a router (server) navigation", async () => {
+    mids = [mk("installed", null), { ...mk("installed", null), name: "demo-y" }]
+    const spy = vi.spyOn(window.history, "replaceState")
+    await load()
+    fireEvent.click(screen.getByRole("button", { name: /^demo-y/ }))
+    expect(spy).toHaveBeenCalledWith(null, "", "?mid=demo-y")
+    spy.mockRestore()
+  })
+})

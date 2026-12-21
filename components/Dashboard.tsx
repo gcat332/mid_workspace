@@ -103,9 +103,11 @@ export function Dashboard({ email, userId, isAdmin }: { email: string; userId: s
 
   const panelRef = useRef<HTMLDivElement>(null)
   const select = useCallback((name: string | null) => {
-    // scroll:false - Next would otherwise jump to the top, undoing the mobile scroll below.
-    router.replace(name ? `${pathname}?mid=${encodeURIComponent(name)}` : pathname, { scroll: false })
-  }, [router, pathname])
+    // Native history, not router.replace: Next syncs useSearchParams from it with no server round trip. router.replace
+    // re-rendered this dynamic page on the server first, so every click waited on the network before the panel changed;
+    // the panel only needs the polled list. The relative "?mid=" keeps the basePath and drops other params, as before.
+    window.history.replaceState(null, "", name ? `?mid=${encodeURIComponent(name)}` : window.location.pathname)
+  }, [])
   // On a phone the panel sits below the list: bring it into view after a tap.
   const pick = useCallback((name: string) => {
     select(name)
