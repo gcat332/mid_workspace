@@ -76,6 +76,20 @@ describe("MidPanel lifecycle", () => {
     expect(screen.getByTestId("files-tab").textContent).toBe("มีงานกำลังทำอยู่")
   })
 
+  it("ServiceNow self-upgrade: Restart/Stop/Repair disabled with the upgrade reason, tabs read the same reason", () => {
+    panel(mk({ selfUpgrading: true, status: { state: "running", pid: 1, memoryBytes: null, since: null } }))
+    for (const n of ["Stop", "Restart"]) expect(btn(n).disabled).toBe(true)
+    expect(item("Repair Permissions").getAttribute("aria-disabled")).toBe("true")
+    expect(document.getElementById("mid-busy-reason")!.textContent).toContain("ServiceNow กำลังอัปเกรด")
+    fireEvent.click(screen.getByRole("tab", { name: "Configuration" }))
+    expect(screen.getByTestId("config-tab").textContent).toContain("ServiceNow กำลังอัปเกรด")
+  })
+
+  it("ServiceNow self-upgrade on a stopped MID disables Start", () => {
+    panel(mk({ selfUpgrading: true }))
+    expect(btn("Start").disabled).toBe(true)
+  })
+
   it("active job on a running installed MID disables Stop too", () => {
     panel(mk({ status: { state: "running", pid: 1, memoryBytes: null, since: null }, job: J("install", "waitConnected", "running") }))
     expect(btn("Stop").disabled).toBe(true)

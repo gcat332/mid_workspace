@@ -55,6 +55,11 @@ describe("evaluateChecks", () => {
   it.each(["error", "upgrading", "something-new"])("any non-installed state (%s) fails closed with no active job", (state) => {
     expect(failedIds(caller(), { ...good, state })).toEqual(["mid_ready"])
   })
+  it("an installed MID that ServiceNow is upgrading is not ready (AgentHub must not restart it mid-upgrade)", () => {
+    const c = evaluateChecks(caller(), { ...good, selfUpgrading: true }).find((x) => x.id === "mid_ready")!
+    expect(c.ok).toBe(false)
+    expect(c.message).toContain("กำลังอัปเกรด")
+  })
   it("removed gets its own Thai message", () => {
     const c = evaluateChecks(caller(), { ...good, state: "removed" }).find((x) => x.id === "mid_ready")!
     expect(c.message).toContain("ถูกลบ")

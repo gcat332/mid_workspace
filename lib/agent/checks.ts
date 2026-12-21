@@ -13,6 +13,7 @@ export type MidFacts = {
   agentAccess: boolean
   state: string
   activeJob: string | null
+  selfUpgrading?: boolean
   instanceUrl: string | null
   configUrl: string | null
 }
@@ -67,6 +68,7 @@ export function factsOf(m: MidSummary): MidFacts {
     agentAccess: m.agentAccess,
     state: m.state,
     activeJob: m.job && isActiveJobStatus(m.job.status) ? m.job.stage : null,
+    selfUpgrading: m.selfUpgrading,
     instanceUrl: m.instanceUrl,
     configUrl: m.configUrl,
   }

@@ -21,7 +21,8 @@ vi.mock("@/lib/mids/status", () => ({ readHostMemory }))
 vi.mock("@/lib/mids/registry", () => ({ getMid }))
 vi.mock("@/lib/audit", () => ({ recordAudit }))
 // The lifecycle gate itself is covered in ../lifecycle-gate.test.ts (real DB); here the MID is always settled.
-vi.mock("@/lib/mids/lifecycle-gate", () => ({ assertSettled: vi.fn(async () => {}) }))
+const assertNotSelfUpgrading = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock("@/lib/mids/lifecycle-gate", () => ({ assertSettled: vi.fn(async () => {}), assertNotSelfUpgrading }))
 
 const GIB = 1024 ** 3
 const ctx = (name = "m1") => ({ params: Promise.resolve({ name }) })
@@ -123,6 +124,15 @@ it("fixOwnership: admin-only; no memory check, calls the helper and is audited",
   expect(callHelper).toHaveBeenCalledWith({ op: "fixOwnership", name: "m1" })
   expect(readHostMemory).not.toHaveBeenCalled()
   expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ role: "admin" }), "mid.fix_ownership", "m1", {})
+})
+
+it("fixOwnership is refused (409) while ServiceNow upgrades the MID, and the helper is not called", async () => {
+  const { POST } = await import("./route")
+  role = "admin"
+  assertNotSelfUpgrading.mockRejectedValueOnce(new MidError("job_active", 409, "ServiceNow กำลังอัปเกรด"))
+  const res = await POST(post({ action: "fixOwnership" }), ctx())
+  expect(res.status).toBe(409)
+  expect(callHelper).not.toHaveBeenCalled()
 })
 
 it("fixOwnership: a member gets 403 forbidden and the helper is not called; start still proceeds", async () => {

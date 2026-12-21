@@ -26,6 +26,15 @@ Friendly titles for each major/minor line, shown next to the version on the
 - v0.6 — Python
 - v0.6.0 — Shared Python
 - v0.6.1 — Clearer MID List
+- v0.6.2 — Upgrade Aware
+
+## v0.6.2 — `[bug]`
+
+**A MID that ServiceNow is upgrading now shows Upgrading, and cannot be started, stopped or restarted until it is done.**
+
+- MidHub notices when ServiceNow upgrades a MID by itself; before, the MID kept showing Running the whole time
+- While it upgrades, Start, Stop, Restart, Repair Permissions and config or file changes are turned off, with the reason shown
+- AgentHub sees the MID as not ready until the upgrade ends
 
 ## v0.6.1 — `[feature]`
 

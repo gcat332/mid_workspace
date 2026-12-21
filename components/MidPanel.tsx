@@ -31,6 +31,7 @@ const ACTION_LABEL: Record<Action, string> = { start: "Start", stop: "Stop", res
 const HOST_UNKNOWN = "อ่านสถานะเครื่องไม่ได้ จึงยังกด Start ไม่ได้ รอสักครู่หรือรีเฟรชหน้า"
 const NOT_YET = "Upgrade ยังไม่เปิดให้ใช้ในเวอร์ชันนี้"
 const JOB_BUSY = "มีงานกำลังทำอยู่"
+const SELF_UPGRADE = "ServiceNow กำลังอัปเกรด MID นี้อยู่ รอให้เสร็จก่อน"
 const JOB_FAILED = "งานล้มเหลว — ลองใหม่หรือยกเลิกด้านล่าง"
 const UNINSTALL_STATE = "ลบได้เฉพาะ MID ที่ติดตั้งเสร็จหรือมีปัญหา"
 const RESTART_WHEN_UP = "Restart ใช้ได้เมื่อ MID กำลังรัน (ตอนนี้ใช้ Start แทน)"
@@ -72,6 +73,7 @@ export function MidPanel({ mid, host, isAdmin, userId, onChanged, onUninstall, j
   // One reason for everything that writes: Start/Stop/Restart/fix, config save, file writes.
   const busyReason = jobActive || optimisticBusy ? JOB_BUSY
     : transitional ? (failedJobShown(mid) ? JOB_FAILED : JOB_BUSY)
+    : mid.selfUpgrading ? SELF_UPGRADE
     : null
   const uninstallReason = !isAdmin ? NEED_ADMIN
     : mid.state !== "installed" && mid.state !== "error" ? UNINSTALL_STATE

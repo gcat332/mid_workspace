@@ -57,6 +57,7 @@ beforeEach(() => {
   audit.mockClear()
   deps.unitLoaded = async () => true
   deps.readStatus = async () => status
+  deps.readSelfUpgrade = async () => false
 })
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true })
@@ -162,6 +163,20 @@ describe("listMids / getMid", () => {
     expect(list.map((m) => m.name)).toEqual(["aa", "bb"])
     expect(list[0]).toMatchObject({ midName: null, instanceUrl: null, heapMb: 512, status })
     expect(list[1]).toMatchObject({ midName: "BB", instanceUrl: "https://a.service-now.com", version: "v1" })
+  })
+  it("carries the self-upgrade flag, and a failed check counts as not upgrading", async () => {
+    mkMid("aa")
+    mkMid("bb")
+    db.mids.push(
+      { id: "1", name: "aa", state: "installed", heapMb: 1024, version: null, instanceId: null },
+      { id: "2", name: "bb", state: "installed", heapMb: 1024, version: null, instanceId: null },
+    )
+    deps.readSelfUpgrade = async (n: string) => {
+      if (n === "bb") throw new Error("x")
+      return true
+    }
+    const list = await listMids()
+    expect(list.map((m) => m.selfUpgrading)).toEqual([true, false])
   })
   it("falls back to unknown status when status read fails; Instance.url wins", async () => {
     mkMid("bb", CFG("https://cfg.service-now.com/", "BB"))

@@ -17,6 +17,12 @@ export const ARCHIVE_PATHS = [
 ] as const
 export const GLIDE_PROPERTIES = "agent/properties/glide.properties"
 // Confirmed in spike 2026-11-18 (docs/spike-mid-linux.md), logged by StartupSequencer in agent0.log.0
+/**
+ * Where ServiceNow's own auto-upgrade works: package downloads land in incoming, then the upgrade runner unpacks into
+ * upgrade_temp/<id>. Both are empty outside an upgrade, except that a finished upgrade can leave an upgrade_temp/<id>
+ * behind. Observed 2026-12-21 (bsmkb-dev auto-upgrade, bsmkb leftover from 2026-12-19).
+ */
+export const UPGRADE_MARKER_DIRS = ["agent/work/upgrade_temp", "agent/package/incoming"] as const
 export const CONNECTED_MARKER = "MID Server is connected to instance host:"
 export const LOG_COUNT_KEYS = {
   wrapper: "wrapper.logfile.maxfiles",

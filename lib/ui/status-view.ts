@@ -12,6 +12,8 @@ export type MidView = {
   version: string | null
   state: string
   agentAccess?: boolean
+  /** ServiceNow is upgrading the MID by itself (GET /api/mids). */
+  selfUpgrading?: boolean
   /** Latest job of this MID (GET /api/mids). */
   job?: MidJobView | null
   status: {
@@ -36,11 +38,11 @@ export type StatusView = { tone: StatusTone; label: string }
 
 /** Status wording. The UI is English; the AgentHub API (/api/agent/mids) keeps its Thai `status` strings. */
 const LABELS = {
-  en: { working: "Working", installFailed: "Install Failed", uninstallFailed: "Uninstall Failed", failed: "Failed", running: "Running", stopped: "Stopped", starting: "Starting", unknown: "Unknown" },
-  th: { working: "กำลังทำงาน", installFailed: "ติดตั้งไม่สำเร็จ", uninstallFailed: "ลบไม่สำเร็จ", failed: "ล่ม", running: "กำลังรัน", stopped: "หยุด", starting: "กำลังทำงาน", unknown: "ไม่ทราบสถานะ" },
+  en: { working: "Working", installFailed: "Install Failed", uninstallFailed: "Uninstall Failed", failed: "Failed", running: "Running", stopped: "Stopped", starting: "Starting", upgrading: "Upgrading", unknown: "Unknown" },
+  th: { working: "กำลังทำงาน", installFailed: "ติดตั้งไม่สำเร็จ", uninstallFailed: "ลบไม่สำเร็จ", failed: "ล่ม", running: "กำลังรัน", stopped: "หยุด", starting: "กำลังทำงาน", upgrading: "กำลังอัปเกรด", unknown: "ไม่ทราบสถานะ" },
 } as const
 
-type JobPick = Pick<MidView, "state" | "status" | "job">
+type JobPick = Pick<MidView, "state" | "status" | "job" | "selfUpgrading">
 
 export function jobIsActive(m: Pick<MidView, "job">): boolean {
   return !!m.job && isActiveJobStatus(m.job.status)
@@ -64,6 +66,8 @@ export function statusView(m: JobPick, locale: "en" | "th" = "en"): StatusView {
   if (m.job && failedJobShown(m)) return { tone: "failed", label: isRemovalKind(m.job.kind) ? L.uninstallFailed : L.installFailed }
   if (m.state === "installing" || m.state === "upgrading" || m.state === "uninstalling") return busy
   if (m.state === "error") return { tone: "failed", label: L.failed }
+  // systemd still says running (the unit stays active), so this has to win over the service state.
+  if (m.selfUpgrading) return { tone: "busy", label: L.upgrading }
   switch (m.status.state) {
     case "running": return { tone: "running", label: L.running }
     case "stopped": return { tone: "stopped", label: L.stopped }

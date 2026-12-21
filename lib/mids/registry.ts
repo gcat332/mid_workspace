@@ -8,6 +8,7 @@ import { CONFIG_XML, WRAPPER_OVERRIDE } from "./layout"
 import { MidError, midRoot, unitName, validateMidName } from "./names"
 import { resolveMidPath } from "./paths"
 import { insideCheck, readFileVerified, translateFsError } from "./safe-fs"
+import { readSelfUpgrade } from "./self-upgrade"
 import { readServiceStatus, runSystemctl, type ServiceStatus } from "./status"
 import { readHeapMb } from "./wrapper-conf"
 
@@ -22,6 +23,8 @@ export type MidSummary = {
   state: string
   agentAccess: boolean
   status: ServiceStatus
+  /** ServiceNow is upgrading the MID by itself (MidHub did not start it, so there is no job). */
+  selfUpgrading: boolean
   job: { id: string; kind: string; stage: string; status: string; createdAt: Date } | null
 }
 
@@ -58,7 +61,7 @@ async function readVerified(name: string, rel: string): Promise<string> {
 }
 
 /** Injectable for tests. */
-export const deps = { unitLoaded, readStatus: readServiceStatus }
+export const deps = { unitLoaded, readStatus: readServiceStatus, readSelfUpgrade }
 
 /** Reads a MID-relative text file; null when it does not exist or cannot be read. */
 async function readMidFile(name: string, rel: string): Promise<string | null> {
@@ -88,13 +91,14 @@ type JobSummary = NonNullable<MidSummary["job"]>
 type Row = { name: string; state: string; heapMb: number; version: string | null; instanceId: string | null; agentAccess?: boolean }
 
 async function summarize(row: Row, knownJob?: JobSummary | null): Promise<MidSummary> {
-  const [xml, inst, status, job] = await Promise.all([
+  const [xml, inst, status, selfUpgrading, job] = await Promise.all([
     readMidFile(row.name, CONFIG_XML),
     row.instanceId ? prisma.instance.findUnique({ where: { id: row.instanceId } }) : null,
     deps.readStatus(row.name).catch((e: unknown) => {
       console.warn(`[registry] status of MID ${row.name} unavailable:`, (e as Error).message)
       return UNKNOWN
     }),
+    deps.readSelfUpgrade(row.name).catch(() => false),
     knownJob !== undefined
       ? knownJob
       : prisma.job.findFirst({
@@ -121,6 +125,7 @@ async function summarize(row: Row, knownJob?: JobSummary | null): Promise<MidSum
     state: row.state,
     agentAccess: row.agentAccess ?? false,
     status,
+    selfUpgrading,
     job,
   }
 }

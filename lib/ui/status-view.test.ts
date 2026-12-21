@@ -22,6 +22,18 @@ describe("statusView", () => {
   })
 })
 
+describe("statusView while ServiceNow upgrades the MID itself", () => {
+  it("shows Upgrading although systemd still says running", () => {
+    expect(statusView({ ...mid("ready", "running"), selfUpgrading: true })).toEqual({ tone: "busy", label: "Upgrading" })
+    expect(statusView({ ...mid("ready", "running"), selfUpgrading: true }, "th")).toEqual({ tone: "busy", label: "กำลังอัปเกรด" })
+  })
+  it("an active MidHub job still wins, and no flag means the service state", () => {
+    const job = { id: "j", kind: "install", stage: "download", status: "running" }
+    expect(statusView({ ...mid("installing", "stopped"), job, selfUpgrading: true }).label).not.toBe("Upgrading")
+    expect(statusView({ ...mid("ready", "running"), selfUpgrading: false }).label).toBe("Running")
+  })
+})
+
 const withJob = (state: string, job: NonNullable<MidView["job"]>, st: MidView["status"]["state"] = "stopped"): MidView => ({ ...mid(state, st), job })
 const J = (kind: string, stage: string, status: string) => ({ id: "j1", kind, stage, status, createdAt: "2026-11-18T05:00:00.000Z" })
 

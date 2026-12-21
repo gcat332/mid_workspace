@@ -9,6 +9,7 @@ export const GET = agentRoute(async (_req, caller) => {
     const checks = evaluateChecks(caller, factsOf(m))
     const sv = statusView({
       state: m.state,
+      selfUpgrading: m.selfUpgrading,
       status: { ...m.status, since: m.status.since ? m.status.since.toISOString() : null },
       job: m.job ? { ...m.job, createdAt: m.job.createdAt.toISOString() } : null,
     }, "th")
