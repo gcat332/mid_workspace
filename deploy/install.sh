@@ -100,6 +100,21 @@ if ! cmp -s "$tmp" /etc/systemd/system/midhub-mid-.service.d/10-python.conf; the
   changed=1
 fi
 rm -f "$tmp"
+# ServiceNow's auto-upgrade replaces the MID process: the old wrapper (the unit's main process) exits 0 and the
+# upgraded MID carries on as a daemon in the same cgroup. With the default ExitType=main systemd took that as the
+# service stopping and SIGKILLed the new MID after TimeoutStopSec (seen 2026-12-21 on bsmkb-dev). cgroup: the
+# service lives until its last process exits, then Restart=always applies; systemctl stop still kills them all.
+# Unlike 10-python.conf this takes effect on running MIDs at the daemon-reload below, no restart needed.
+tmp="$(mktemp)"
+cat > "$tmp" <<'DROPIN'
+[Service]
+ExitType=cgroup
+DROPIN
+if ! cmp -s "$tmp" /etc/systemd/system/midhub-mid-.service.d/20-exit-type.conf; then
+  install -m 0644 -o root -g root "$tmp" /etc/systemd/system/midhub-mid-.service.d/20-exit-type.conf
+  changed=1
+fi
+rm -f "$tmp"
 
 # The root helper must never execute files the app user can modify (C1): copy the build into a
 # root-owned directory (dirs 0755, files 0644, root:root) and run it from there. Only regular

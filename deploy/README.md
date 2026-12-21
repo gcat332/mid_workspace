@@ -256,6 +256,13 @@ helper itself when the copy changed. Restarting the helper does not stop running
   `wrapper.java.maxmemory` and then restore the value (two saves; the second restart is yours to choose), or install a fresh
   MID. No migration touches running MIDs; `systemctl daemon-reload` is done by the helper. Until then a new/old MID that
   stops itself after its first connect needs one manual Start.
+- ServiceNow auto-upgrade (`ExitType=cgroup`): when the instance upgrades a MID, the old wrapper (the unit's main process) exits 0
+  and the upgraded MID runs on as a daemon in the same cgroup. With systemd's default `ExitType=main` the unit then sat in
+  `deactivating (stop-sigterm)` for 90 s and SIGKILLed the new MID before restarting it. `deploy/install.sh` installs the drop-in
+  `/etc/systemd/system/midhub-mid-.service.d/20-exit-type.conf` (`ExitType=cgroup`, needs systemd 250+): the unit stays active
+  until its last process exits, then `Restart=always` applies; `systemctl stop` still kills every process. It applies to running
+  MIDs at the daemon-reload, no restart. Check: `systemctl show -p ExitType midhub-mid-<name>` prints `ExitType=cgroup`
+  (also gate 15 of `deploy/golive-gates.sh`). While the upgraded MID runs as that daemon, `MainPID` is 0, so MidHub shows no PID.
 - Start limit (`start-limit-hit`): `StartLimitBurst=5` / `StartLimitIntervalSec=600` stop systemd's automatic restarts when a MID
   crashes 5 times in 10 minutes (crash loop); the unit is then `failed` with `Result: start-limit-hit`. The helper runs
   `systemctl reset-failed <unit>` before every Start/Restart (UI, AgentHub, install job) and in `removeUnit`, so manual and

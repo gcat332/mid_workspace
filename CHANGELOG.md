@@ -27,6 +27,14 @@ Friendly titles for each major/minor line, shown next to the version on the
 - v0.6.0 — Shared Python
 - v0.6.1 — Clearer MID List
 - v0.6.2 — Upgrade Aware
+- v0.6.3 — Clean Upgrade Restart
+
+## v0.6.3 — `[bug]`
+
+**A MID keeps running after ServiceNow upgrades it.**
+
+- Before, systemd killed the upgraded MID about 90 seconds after the upgrade and started it again; MidHub showed Running meanwhile
+- Applies to every MID, including ones already running, without a restart
 
 ## v0.6.2 — `[bug]`
 

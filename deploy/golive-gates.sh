@@ -313,6 +313,10 @@ mid_unit=$(systemctl list-unit-files 'midhub-mid-*.service' --no-legend 2>/dev/n
 if [ -z "$mid_unit" ]; then man "no MID unit installed yet: check 'systemctl show -p DropInPaths midhub-mid-<name>.service' lists 10-python.conf once one exists"
 elif systemctl show -p DropInPaths "$mid_unit" 2>/dev/null | grep -q '10-python\.conf'; then ok "$mid_unit has the 10-python.conf drop-in"
 else no "$mid_unit does not list 10-python.conf in DropInPaths. Fix: re-run deploy/install.sh (it runs daemon-reload)"; fi
+if [ -n "$mid_unit" ]; then
+  if [ "$(systemctl show -p ExitType --value "$mid_unit" 2>/dev/null)" = cgroup ]; then ok "$mid_unit has ExitType=cgroup (survives ServiceNow's auto-upgrade)"
+  else no "$mid_unit is not ExitType=cgroup: an auto-upgrade gets its new MID killed. Fix: re-run deploy/install.sh (20-exit-type.conf)"; fi
+fi
 
 # ── Manual gates ──────────────────────────────────────────────────────────────
 hdr "Manual gates"
