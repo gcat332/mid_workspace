@@ -16,6 +16,7 @@ const listMids = vi.hoisted(() => vi.fn())
 const getMid = vi.hoisted(() => vi.fn())
 const importMid = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/mids/registry", () => ({ listMids, getMid, importMid }))
+vi.mock("@/lib/jobs/engine", () => ({ kindStageNames: (kind: string) => (kind === "install" ? ["precheck", "fetchPackage", "extract"] : []) }))
 
 beforeEach(() => {
   signedIn = true
@@ -38,6 +39,20 @@ it("GET /api/mids: 401 signed out, list when signed in, 500 JSON on unexpected e
   const res = await GET()
   expect(res.status).toBe(500)
   expect((await res.json()).code).toBe("internal")
+})
+
+it("GET /api/mids: adds step/steps to a job of a registered kind, leaves others alone", async () => {
+  const { GET } = await import("./route")
+  listMids.mockResolvedValueOnce([
+    { name: "a", job: { id: "j1", kind: "install", stage: "fetchPackage", status: "running" } },
+    { name: "b", job: { id: "j2", kind: "other", stage: "x", status: "running" } },
+    { name: "c", job: null },
+  ])
+  expect(await (await GET()).json()).toEqual([
+    { name: "a", job: { id: "j1", kind: "install", stage: "fetchPackage", status: "running", step: 2, steps: 3 } },
+    { name: "b", job: { id: "j2", kind: "other", stage: "x", status: "running" } },
+    { name: "c", job: null },
+  ])
 })
 
 it("GET /api/mids/[name]: maps MidError not_found to 404", async () => {

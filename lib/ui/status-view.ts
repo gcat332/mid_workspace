@@ -1,7 +1,8 @@
 /** JSON shape of GET /api/mids as the browser sees it (Date -> ISO string). */
 import { isActiveJobStatus, isRemovalKind, runningJobLabel } from "./stages"
 
-export type MidJobView = { id: string; kind: string; stage: string; status: string; createdAt?: string }
+/** `step`/`steps`: the stage's 1-based place in its kind's stage list (GET /api/mids), absent when unknown. */
+export type MidJobView = { id: string; kind: string; stage: string; status: string; createdAt?: string; step?: number; steps?: number }
 
 export type MidView = {
   name: string
@@ -70,6 +71,22 @@ export function statusView(m: JobPick, locale: "en" | "th" = "en"): StatusView {
     case "failed": return { tone: "failed", label: L.failed }
     default: return { tone: "unknown", label: L.unknown }
   }
+}
+
+/**
+ * What the MID list shows after the status word: uptime and memory while running, the step ("3/7") of an
+ * active job with its fraction for the progress bar. Null parts are left out.
+ */
+export function listDetail(m: JobPick, sv: StatusView = statusView(m), now: number = Date.now()): { detail: string | null; progress: number | null } {
+  if (m.job && jobIsActive(m)) {
+    const { step, steps } = m.job
+    if (!step || !steps) return { detail: null, progress: null }
+    return { detail: `${step}/${steps}`, progress: Math.min(1, Math.max(0, step / steps)) }
+  }
+  if (sv.tone !== "running") return { detail: null, progress: null }
+  const parts = [m.status.since ? formatUptime(m.status.since, now) : null, m.status.memoryBytes !== null ? formatBytes(m.status.memoryBytes) : null]
+    .filter((p): p is string => p !== null && p !== "-")
+  return { detail: parts.length ? parts.join(" · ") : null, progress: null }
 }
 
 /** `used` is the helper's quotaUsed (slots held), not just processes that are currently running. */

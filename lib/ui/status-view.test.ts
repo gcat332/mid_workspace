@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { resumableUninstall, failedJobShown, formatBytes, formatJobTime, formatUptime, jobIsActive, quotaView, statusView, type MidView } from "./status-view"
+import { resumableUninstall, failedJobShown, formatBytes, formatJobTime, formatUptime, jobIsActive, listDetail, quotaView, statusView, type MidView } from "./status-view"
 
 const mid = (state: string, st: MidView["status"]["state"]): MidView => ({
   name: "m1", instanceUrl: null, midName: null, heapMb: 1024, version: null, state,
@@ -112,5 +112,28 @@ describe("formatters", () => {
     expect(formatUptime("2026-11-18T11:59:30Z", now)).toBe("น้อยกว่า 1 นาที")
     expect(formatUptime("2026-11-18T10:30:00Z", now)).toBe("1 ชม. 30 นาที")
     expect(formatUptime("2026-11-15T09:00:00Z", now)).toBe("3 วัน 3 ชม.")
+  })
+})
+
+describe("listDetail", () => {
+  const base = { state: "installed", job: null } as const
+  const now = Date.parse("2026-12-21T12:00:00Z")
+  it("running: uptime and memory, each left out when unknown", () => {
+    const m = { ...base, status: { state: "running" as const, pid: 1, memoryBytes: 512 * 1024 ** 2, since: "2026-12-21T09:30:00Z" } }
+    expect(listDetail(m, undefined, now)).toEqual({ detail: "2 ชม. 30 นาที · 512 MB", progress: null })
+    expect(listDetail({ ...m, status: { ...m.status, since: null } }, undefined, now).detail).toBe("512 MB")
+    expect(listDetail({ ...m, status: { ...m.status, since: null, memoryBytes: null } }, undefined, now).detail).toBeNull()
+  })
+  it("an active job shows its step and progress; without step/steps nothing", () => {
+    const status = { state: "stopped" as const, pid: null, memoryBytes: null, since: null }
+    const job = { id: "j", kind: "install", stage: "fetchPackage", status: "running", step: 2, steps: 8 }
+    expect(listDetail({ state: "installing", status, job }, undefined, now)).toEqual({ detail: "2/8", progress: 0.25 })
+    expect(listDetail({ state: "installing", status, job: { ...job, step: undefined, steps: undefined } }, undefined, now)).toEqual({ detail: null, progress: null })
+  })
+  it("stopped/failed/unknown: no detail", () => {
+    for (const state of ["stopped", "failed", "unknown"] as const) {
+      expect(listDetail({ ...base, status: { state, pid: null, memoryBytes: 1, since: "2026-12-21T09:00:00Z" } }, undefined, now))
+        .toEqual({ detail: null, progress: null })
+    }
   })
 })
