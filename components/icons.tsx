@@ -9,6 +9,13 @@ function Line({ className = ICON, children }: P & { children: React.ReactNode })
   return <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...line}>{children}</svg>
 }
 
+/** AgentHub's agent may work on this MID. Says so itself: the MID list shows it without a label. */
+export const IconAgentAccess = ({ className = "size-3.5 shrink-0" }: P) => (
+  <svg viewBox="0 0 16 16" role="img" aria-label="AgentHub access on" className={className} {...line} strokeWidth={1.5}>
+    <title>AgentHub access on</title>
+    <rect x="3" y="6" width="10" height="7" rx="2" /><path d="M8 3.2V6M6.2 9.4h.01M9.8 9.4h.01" />
+  </svg>
+)
 export const IconUpload = (p: P) => <Line {...p}><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></Line>
 export const IconDownload = (p: P) => <Line {...p}><path d="M12 3v12M7 10l5 5 5-5" /><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></Line>
 export const IconFilePlus = (p: P) => <Line {...p}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M12 12v6M9 15h6" /></Line>

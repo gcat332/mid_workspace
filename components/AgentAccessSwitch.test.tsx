@@ -83,8 +83,8 @@ describe("MidList AgentHub badge", () => {
     name, instanceUrl: null, midName: null, heapMb: 1024, version: null, state: "installed", agentAccess,
     status: { state: "stopped", pid: null, memoryBytes: null, since: null }, job: null,
   })
-  it("shows the badge only for opted-in MIDs", () => {
+  it("shows the icon only for opted-in MIDs", () => {
     render(<MidList mids={[mk("a", true), mk("b", false)]} selected={null} onSelect={() => {}} />)
-    expect(screen.getAllByText("AgentHub")).toHaveLength(1)
+    expect(screen.getAllByRole("img", { name: "AgentHub access on" })).toHaveLength(1)
   })
 })

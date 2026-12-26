@@ -1,3 +1,4 @@
+import "./fonts/fonts.css"
 import "./globals.css"
 import type { ReactNode } from "react"
 import { themeBootScript } from "@/lib/ui/theme"

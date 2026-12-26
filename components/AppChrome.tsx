@@ -21,7 +21,7 @@ export function AppChrome({ user, children }: { user: { email: string; role: str
         <img src={`${BASE_PATH}/logo-mfec-white.png`} alt="MFEC" className="h-7 w-auto self-center -mt-1.5 hidden dark:block" />
         <span className="self-center h-6 w-px bg-gray-200 dark:bg-neutral-700 mx-2" />
         {/* The BSM gradient is AgentHub's sanctioned brand-identity gradient. */}
-        <span className="relative -top-px shrink-0 whitespace-nowrap text-xl sm:text-2xl md:text-[31px] leading-8 md:leading-9 font-bold tracking-tight text-gray-900 dark:text-neutral-50">
+        <span className="mh-wordmark relative -top-px shrink-0 whitespace-nowrap text-xl sm:text-2xl md:text-[31px] leading-8 md:leading-9 font-bold tracking-tight text-gray-900 dark:text-neutral-50">
           <span className="bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500 bg-clip-text text-transparent">BSM</span> <span className="text-blue-600 dark:text-blue-400">MIDHub</span>
         </span>
         <div className="ml-auto">

@@ -51,7 +51,7 @@ export default async function LoginPage({ searchParams }: Props) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`${BASE_PATH}/logo-mfec-white.png`} alt="MFEC" className="h-6 w-auto hidden dark:block" />
           <span className="h-5 w-px bg-gray-200 dark:bg-neutral-700" />
-          <span className="text-xl font-bold tracking-tight">
+          <span className="mh-wordmark text-xl font-bold tracking-tight">
             <span className="bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500 bg-clip-text text-transparent">BSM</span> <span className="text-blue-600 dark:text-blue-400">MIDHub</span>
           </span>
         </div>

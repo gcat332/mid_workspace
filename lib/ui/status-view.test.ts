@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { resumableUninstall, failedJobShown, formatBytes, formatJobTime, formatUptime, jobIsActive, listDetail, quotaView, statusView, type MidView } from "./status-view"
+import { resumableUninstall, failedJobShown, formatBytes, formatJobTime, formatUptime, groupMids, instanceLabel, jobIsActive, quotaView, shortUptime, statusView, type MidView } from "./status-view"
 
 const mid = (state: string, st: MidView["status"]["state"]): MidView => ({
   name: "m1", instanceUrl: null, midName: null, heapMb: 1024, version: null, state,
@@ -127,25 +127,70 @@ describe("formatters", () => {
   })
 })
 
-describe("listDetail", () => {
-  const base = { state: "installed", job: null } as const
+describe("shortUptime", () => {
   const now = Date.parse("2026-12-21T12:00:00Z")
-  it("running: uptime and memory, each left out when unknown", () => {
-    const m = { ...base, status: { state: "running" as const, pid: 1, memoryBytes: 512 * 1024 ** 2, since: "2026-12-21T09:30:00Z" } }
-    expect(listDetail(m, undefined, now)).toEqual({ detail: "2 ชม. 30 นาที · 512 MB", progress: null })
-    expect(listDetail({ ...m, status: { ...m.status, since: null } }, undefined, now).detail).toBe("512 MB")
-    expect(listDetail({ ...m, status: { ...m.status, since: null, memoryBytes: null } }, undefined, now).detail).toBeNull()
+  it("keeps the largest unit only", () => {
+    expect(shortUptime("2026-12-09T09:00:00Z", now)).toBe("12 วัน")
+    expect(shortUptime("2026-12-21T08:40:00Z", now)).toBe("3 ชม.")
+    expect(shortUptime("2026-12-21T11:40:00Z", now)).toBe("20 นาที")
+    expect(shortUptime("2026-12-21T11:59:30Z", now)).toBe("น้อยกว่า 1 นาที")
   })
-  it("an active job shows its step and progress; without step/steps nothing", () => {
-    const status = { state: "stopped" as const, pid: null, memoryBytes: null, since: null }
-    const job = { id: "j", kind: "install", stage: "fetchPackage", status: "running", step: 2, steps: 8 }
-    expect(listDetail({ state: "installing", status, job }, undefined, now)).toEqual({ detail: "2/8", progress: 0.25 })
-    expect(listDetail({ state: "installing", status, job: { ...job, step: undefined, steps: undefined } }, undefined, now)).toEqual({ detail: null, progress: null })
+  it("unknown or unreadable: null", () => {
+    expect(shortUptime(null, now)).toBeNull()
+    expect(shortUptime("nope", now)).toBeNull()
   })
-  it("stopped/failed/unknown: no detail", () => {
-    for (const state of ["stopped", "failed", "unknown"] as const) {
-      expect(listDetail({ ...base, status: { state, pid: null, memoryBytes: 1, since: "2026-12-21T09:00:00Z" } }, undefined, now))
-        .toEqual({ detail: null, progress: null })
-    }
+})
+
+describe("instanceLabel", () => {
+  it.each([
+    ["https://acmeprod.service-now.com/nav_to.do", "acmeprod", "acmeprod.service-now.com"],
+    ["acmeprod.service-now.com/x", "acmeprod", "acmeprod.service-now.com"],
+    ["https://snow.acme.co.th:8443/", "snow.acme.co.th:8443", "snow.acme.co.th:8443"],
+    ["https://acme.service-now.com.example.org", "acme.service-now.com.example.org", "acme.service-now.com.example.org"],
+  ])("%s", (url, short, host) => {
+    expect(instanceLabel(url)).toEqual({ short, host })
+  })
+  it("none", () => expect(instanceLabel(null)).toEqual({ short: "No Instance", host: null }))
+})
+
+describe("groupMids", () => {
+  const now = Date.parse("2026-12-21T12:00:00Z")
+  const mk = (name: string, state: MidView["status"]["state"], over: Partial<MidView> = {}): MidView => ({
+    ...mid("installed", state), name, job: null, ...over,
+  })
+  const job = { id: "j", kind: "install", stage: "extract", status: "running", step: 3, steps: 6 }
+
+  it("orders the groups, keeps the API's order inside one, and leaves empty groups out", () => {
+    const groups = groupMids([mk("s", "stopped"), mk("r2", "running"), mk("u", "unknown"), mk("r1", "running"), mk("b", "starting"), mk("f", "failed")], now)
+    expect(groups.map((g) => [g.title, g.rows.map((r) => r.mid.name)])).toEqual([
+      ["Needs Attention", ["u", "f"]], ["Working", ["b"]], ["Running", ["r2", "r1"]], ["Stopped", ["s"]],
+    ])
+    expect(groupMids([mk("s", "stopped")], now).map((g) => g.title)).toEqual(["Stopped"])
+    expect(groupMids([], now)).toEqual([])
+  })
+
+  it("running: memory, then the short uptime with the whole one beside it; unknown parts are null", () => {
+    const status = { state: "running" as const, pid: 1, memoryBytes: 512 * 1024 ** 2, since: "2026-12-09T09:00:00Z" }
+    expect(groupMids([mk("r", "running", { status })], now)[0].rows[0])
+      .toMatchObject({ value: "512 MB", detail: "12 วัน", detailTitle: "12 วัน 3 ชม.", progress: null })
+    expect(groupMids([mk("r", "running")], now)[0].rows[0]).toMatchObject({ value: null, detail: null, detailTitle: null })
+  })
+
+  it("working: the job's label, step and progress; no step when it is unknown", () => {
+    const row = (j: MidView["job"]) => groupMids([mk("i", "unknown", { state: "installing", job: j })], now)[0].rows[0]
+    expect(row(job)).toMatchObject({ value: "Extracting", detail: "Step 3 of 6", progress: 0.5 })
+    expect(row({ ...job, step: undefined, steps: undefined })).toMatchObject({ value: "Extracting", detail: null, progress: null })
+    expect(groupMids([mk("u", "running", { selfUpgrading: true })], now)[0]).toMatchObject({ title: "Working", rows: [{ value: "Upgrading", detail: null }] })
+  })
+
+  it("needs attention names the state; stopped adds nothing, even with stale memory and uptime", () => {
+    const stale = { pid: null, memoryBytes: 1, since: "2026-12-21T09:00:00Z" }
+    const failedInstall = { ...job, status: "failed" }
+    expect(groupMids([
+      mk("f", "failed", { status: { state: "failed", ...stale } }), mk("u", "unknown"),
+      mk("i", "stopped", { state: "error", job: failedInstall }),
+    ], now)[0].rows.map((r) => [r.value, r.detail, r.progress])).toEqual([["Failed", null, null], ["Unknown", null, null], ["Install Failed", null, null]])
+    expect(groupMids([mk("s", "stopped", { status: { state: "stopped", ...stale } })], now)[0].rows[0])
+      .toMatchObject({ value: null, detail: null, progress: null })
   })
 })

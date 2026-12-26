@@ -77,20 +77,51 @@ export function statusView(m: JobPick, locale: "en" | "th" = "en"): StatusView {
   }
 }
 
-/**
- * What the MID list shows after the status word: uptime and memory while running, the step ("3/7") of an
- * active job with its fraction for the progress bar. Null parts are left out.
- */
-export function listDetail(m: JobPick, sv: StatusView = statusView(m), now: number = Date.now()): { detail: string | null; progress: number | null } {
-  if (m.job && jobIsActive(m)) {
-    const { step, steps } = m.job
-    if (!step || !steps) return { detail: null, progress: null }
-    return { detail: `${step}/${steps}`, progress: Math.min(1, Math.max(0, step / steps)) }
+/** One row of the MID list. `value` sits beside the name, `detail` beside the instance; null shows nothing. */
+export type MidRow = { mid: MidView; view: StatusView; value: string | null; detail: string | null; detailTitle: string | null; progress: number | null }
+export type MidGroup = { id: string; title: string; tone: StatusTone; rows: MidRow[] }
+
+/** The MID list's groups, in display order: what needs a person comes first. `tone` colours the heading. */
+const GROUPS: { id: string; title: string; tone: StatusTone; tones: StatusTone[] }[] = [
+  { id: "attention", title: "Needs Attention", tone: "failed", tones: ["failed", "unknown"] },
+  { id: "working", title: "Working", tone: "busy", tones: ["busy"] },
+  { id: "running", title: "Running", tone: "running", tones: ["running"] },
+  { id: "stopped", title: "Stopped", tone: "stopped", tones: ["stopped"] },
+]
+
+function midRow(mid: MidView, now: number): MidRow {
+  const view = statusView(mid)
+  const row: MidRow = { mid, view, value: null, detail: null, detailTitle: null, progress: null }
+  // The heading already says Running or Stopped, so those rows do not repeat it.
+  if (view.tone === "stopped") return row
+  if (view.tone === "running") {
+    const { memoryBytes, since } = mid.status
+    const detail = shortUptime(since, now)
+    return { ...row, value: memoryBytes === null ? null : formatBytes(memoryBytes), detail, detailTitle: detail && formatUptime(since, now) }
   }
-  if (sv.tone !== "running") return { detail: null, progress: null }
-  const parts = [m.status.since ? formatUptime(m.status.since, now) : null, m.status.memoryBytes !== null ? formatBytes(m.status.memoryBytes) : null]
-    .filter((p): p is string => p !== null && p !== "-")
-  return { detail: parts.length ? parts.join(" · ") : null, progress: null }
+  row.value = view.label
+  if (mid.job && jobIsActive(mid) && mid.job.step && mid.job.steps) {
+    const { step, steps } = mid.job
+    return { ...row, detail: `Step ${step} of ${steps}`, progress: Math.min(1, Math.max(0, step / steps)) }
+  }
+  return row
+}
+
+/** The MID list grouped by state. Empty groups are left out; inside a group the MIDs keep their order. */
+export function groupMids(mids: MidView[], now: number = Date.now()): MidGroup[] {
+  const rows = mids.map((m) => midRow(m, now))
+  return GROUPS.map(({ tones, ...g }) => ({ ...g, rows: rows.filter((r) => tones.includes(r.view.tone)) })).filter((g) => g.rows.length > 0)
+}
+
+const SN_DOMAIN = ".service-now.com"
+
+/** "https://acme.service-now.com/x" -> short "acme"; a host outside service-now.com is shown whole. */
+export function instanceLabel(url: string | null): { short: string; host: string | null } {
+  if (!url) return { short: "No Instance", host: null }
+  let host: string
+  try { host = new URL(url).host }
+  catch { host = url.replace(/^[a-z]+:\/\//i, "").replace(/[/?#].*$/, "") }
+  return { short: host.endsWith(SN_DOMAIN) ? host.slice(0, -SN_DOMAIN.length) : host, host }
 }
 
 /** `used` is the helper's quotaUsed (slots held), not just processes that are currently running. */
@@ -116,6 +147,16 @@ export function formatUptime(since: string | null, now: number = Date.now()): st
   if (days > 0) return `${days} วัน ${hours} ชม.`
   if (hours > 0) return `${hours} ชม. ${mins % 60} นาที`
   return `${mins} นาที`
+}
+
+/** formatUptime's largest unit alone ("12 วัน"), for the narrow MID list; null when unknown. */
+export function shortUptime(since: string | null, now: number = Date.now()): string | null {
+  const t = since ? Date.parse(since) : NaN
+  if (Number.isNaN(t)) return null
+  const mins = Math.floor((now - t) / 60000)
+  if (mins < 1) return "น้อยกว่า 1 นาที"
+  if (mins >= 1440) return `${Math.floor(mins / 1440)} วัน`
+  return mins >= 60 ? `${Math.floor(mins / 60)} ชม.` : `${mins} นาที`
 }
 
 /** "18 พ.ย. 2569 12:00" style timestamp in Bangkok time (the host and users run on Asia/Bangkok). */

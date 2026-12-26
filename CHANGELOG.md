@@ -28,6 +28,19 @@ Friendly titles for each major/minor line, shown next to the version on the
 - v0.6.1 — Clearer MID List
 - v0.6.2 — Upgrade Aware
 - v0.6.3 — Clean Upgrade Restart
+- v0.6.4 — Grouped MID List
+
+## v0.6.4 — `[style]`
+
+**The MID list is grouped by state, and MidHub has new typefaces.**
+
+- The groups are Needs Attention (Failed or Unknown), Working, Running and Stopped, each with its count; a MID moves to another group when its state changes
+- Each row is two lines: name and memory (or what it is doing), then instance and uptime. Point at the uptime or the instance to see it in full
+- A small icon after the name replaces the AgentHub label
+- Text is set in Sarabun, and MID names, paths, versions and logs in Geist Mono
+- Before, MidHub loaded no font and everyone saw their own system's
+- The fonts come from MidHub itself, so nothing is fetched from another site
+- The "BSM MIDHub" wordmark is as before
 
 ## v0.6.3 — `[bug]`
 
